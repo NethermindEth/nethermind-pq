@@ -183,6 +183,26 @@ The production parameters of the lean specification (lifetime 2^32, 46 chains of
 
 Signing is the mean over 64 random messages here and over 256 there; the messages are not the same ones, the number of attempts is the same on average. A signature is nearly all search for the randomness: this library tries sixteen values at a time and rejects most of them from the digit sum before it extracts a digit. Key generation on all threads is compared in [all threads](#all-threads), where both programs were run alternately.
 
+## leanVM aggregate verification
+
+Measured on another machine than the rest of this page: an Apple M2 Max (ARM64), macOS 15.7, on 9 December 2026, with `--group LeanVm`. The other column is leanVM's own verifier at the pinned commit (Rust, one thread, `PMULL` for the field), called through its .NET bindings `Ethereum.LeanPq` 0.19.2 from the same process. Both verify the tests' fixed-seed aggregates (`LeanVmLeaf`, `LeanVmRoot`), which `benchmarks/native/leanvm_bench.rs` writes and times in Rust the same way. Both verifiers run on one thread. Fastest of 21 rounds after a warm-up.
+
+| Aggregate | Size | This, .NET 11 | This, .NET 10 | leanVM (Rust) | × | This, no hardware intrinsics | Allocated by one verification |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Leaf, 3 leanSPHINCS claims | 160,016 B | 5.35 ms | 5.04 ms | 7.75 ms | 1.45 | 10.8 ms | 1.07 MB |
+| Node over that leaf and a 2-claim leanXMSS leaf | 187,624 B | 7.26 ms | 7.28 ms | 12.2 ms | 1.68 | 15.7 ms | 1.12 MB |
+
+The aggregation program is expanded and checked once per process, in 0.4 to 0.9 s (`LeanVmAggregate.Prepare`). An evaluation of the program's bytecode costs 2.7 ms (5.7 ms without hardware intrinsics): a leaf, which defers the all-zeros point, makes one, at the bus's bytecode point; a node makes a second, at its non-zero deferred point. Decoding the proof takes 0.9 ms. The last column is `DOTNET_EnableHWIntrinsic=0`, the plain carry-less multiply; it is what x64 without `PCLMULQDQ` would run.
+
+On x64, an AMD EPYC 7642 (Zen 2, AVX2, Keccak four states at a time), .NET 11, the same driver, the range of two runs:
+
+| Aggregate | This, .NET 11 | leanVM (Rust) | × | Allocated by one verification |
+|---|---:|---:|---:|---:|
+| Leaf, 3 leanSPHINCS claims | 9.46–9.68 ms | 18.6–20.5 ms | 2.0 | 1.07 MB |
+| Node over that leaf and a 2-claim leanXMSS leaf | 13.7–14.6 ms | 28.9–30.5 ms | 2.1 | 1.12 MB |
+
+There, decoding the root proof takes 0.85 ms with its tree nodes hashed four at a time, 1.73 ms one at a time.
+
 ## LMS and HSS (RFC 8554)
 
 Key generation in milliseconds, signing and verification in microseconds; one thread except the last column.
@@ -311,6 +331,7 @@ Two scripts download, build and run them. They write only inside the repository,
 - **LMS and HSS**: `cisco/hash-sigs` at `77688282cbfc0070f5355efeae8d2ea2f57b9168`, its build for one thread, SHA-256 from the `libcrypto` of OpenSSL 3.5.7. Timing program: `benchmarks/native/lms_bench.c`.
 - **XMSS**: `XMSS/xmss-reference` at `171ccbd26f098542a67eb5d2b128281c80bd71a6`, `xmss_core_fast.c`, SHA-256 from the same `libcrypto`. Timing program: `benchmarks/native/xmss_bench.c`.
 - **leanSig**: `leanEthereum/leanSig` at `c08a3bae74b0d85379cab72dcbefa4091546ecbb`, the instantiation `SIGAbortingTargetSumLifetime32Dim46Base8`. Timing program: `benchmarks/native/leansig_bench.rs`; one thread is `RAYON_NUM_THREADS=1`.
+- **leanVM aggregates**: `leanEthereum/leanVM` at `17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b`, through the `Ethereum.LeanPq` 0.19.2 package built from it, on macOS (ARM64). `benchmarks/native/leanvm_bench.rs`, run with Rust 1.99.0, writes the embedded program and the tests' aggregates, and times the verifier in Rust on the same aggregates as `--group LeanVm` (8.60 ms for the leaf, 12.6 ms for the node).
 - **leanXMSS and leanSPHINCS**: `leanEthereum/leanVM` at `324c10bd3ecfc33375e53e3a4d8573fed145f381`, the last commit before leanXMSS became one tree. Timing programs: `benchmarks/native/leanxmss_bench.rs`, `leansphincs_bench.rs`; with `-Vectors` they also write the keys and signatures that the tests of this library compare with.
 
 What the scripts printed is in `artifacts/native-references.txt` and `artifacts/native-references-x86-64-v3.txt` (the folder is not in git).

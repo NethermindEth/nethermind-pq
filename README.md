@@ -1,6 +1,6 @@
 # nethermind-pq
 
-Efficient, pure C# hash-based signatures for .NET 10 and .NET 11, without native runtime dependencies: the schemes of Ethereum's post-quantum proposals (leanXMSS, leanSPHINCS, leanSig), the standards (SLH-DSA of FIPS 205, XMSS of RFC 8391, LMS and HSS of RFC 8554) and the one-time and few-time schemes they are built from.
+Efficient, pure C# hash-based signatures for .NET 10 and .NET 11, without native runtime dependencies: the schemes of Ethereum's post-quantum proposals (leanXMSS, leanSPHINCS, leanSig), the standards (SLH-DSA of FIPS 205, XMSS of RFC 8391, LMS and HSS of RFC 8554) and the one-time and few-time schemes they are built from. It also verifies leanVM aggregate proofs (leanSTARK) of leanXMSS and leanSPHINCS signatures; EIP-8288 puts aggregates of leanSPHINCS signatures alone in blocks.
 
 A hash-based signature spends nearly all of its time on very many short hashes that do not depend on one another. The code is built around that: Keccak-f[1600] on eight states at once, SHA-256 on sixteen, SHA-512 on eight and Poseidon1 on sixteen, in AVX-512 registers (AVX2 and plain code as fallbacks), and every scheme written so that its hashes arrive in full batches. On one thread it generates SLH-DSA keys and signs two to four times faster than the SPHINCS+ reference implementation in C with AVX2 and about ten times faster than OpenSSL 3.5, with the same keys and signatures. For every scheme here it is faster than the fastest C or Rust implementation that could be built on the test machine; see [benchmarks](#benchmarks).
 
@@ -11,7 +11,7 @@ Development status: implemented and checked against published test vectors, othe
 The repository builds two packages:
 
 - **`Nethermind.PQ`**: the standards (SLH-DSA, XMSS, LMS and HSS), the one-time and few-time schemes under them, and the hash engines. It has no dependency.
-- **`Nethermind.PQ.Ethereum`**: the schemes of Ethereum's post-quantum proposals (leanXMSS, leanSPHINCS, leanSig). It depends on `Nethermind.PQ` and uses only what is public there.
+- **`Nethermind.PQ.Ethereum`**: the schemes of Ethereum's post-quantum proposals (leanXMSS, leanSPHINCS, leanSig) and the verifier of leanVM aggregate proofs. It depends on `Nethermind.PQ` and uses only what is public there.
 
 | Scheme | Specification | Public key | Signature | Namespace |
 |---|---|---:|---:|---|
@@ -22,6 +22,7 @@ The repository builds two packages:
 | leanXMSS | draft of November 2026: Keccak-256, 2^32 one-time keys in two layers, WOTS+C | 32 B | 2,404 B | `Nethermind.PQ.Ethereum.LeanXmss` |
 | leanSPHINCS | draft of November 2026: Keccak-256, stateless, 2^30 signatures | 32 B | 7,740 B | `Nethermind.PQ.Ethereum.LeanSphincs` |
 | leanSig | lean consensus specification: Poseidon1 over KoalaBear, generalised XMSS, lifetime 2^32 | 52 B | 2,536 B | `Nethermind.PQ.Ethereum.LeanSig` |
+| leanVM aggregate (verification only) | leanVM at commit 17cb5cc6, protocol version 1: a STARK over GF(2^128) with WHIR, that leanXMSS and leanSPHINCS claims had valid signatures | | about 150 to 190 kB | `Nethermind.PQ.Ethereum.LeanVm` |
 
 The hash engines are public as well (`Nethermind.PQ.Hashing`): `Keccak`, `KeccakF1600`, `Sha256`, `Sha512`.
 
@@ -61,6 +62,16 @@ byte[] signature2 = new byte[set.SignatureSize];
 slhDsa.Sign(message, context: [], signature2);
 bool valid2 = SlhDsa.Verify(set, slhDsa.PublicKey, message, context: [], signature2);
 ```
+
+```csharp
+using Nethermind.PQ.Ethereum.LeanVm;
+
+// A leanVM aggregate: one proof for many claims, each a 32-byte public key then the 32-byte message it signed.
+LeanVmAggregate.Prepare();                                      // optional: loads the aggregation program now
+bool valid = LeanVmAggregate.Verify(proof, leanXmssClaims, leanSphincsClaims);
+```
+
+EIP-8288 admits only leanSPHINCS signatures, so its callers pass an empty leanXMSS list; aggregates that mix the two schemes are leanVM's general case. The verifier is pinned to leanVM commit `17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b` (protocol version 1), the commit of the `Ethereum.LeanPq` 0.19.2 bindings that Nethermind's native backend uses; the tests compare every verdict with theirs. Claims may come in any order and repeat. A proof of another protocol version, or with a LeanDA blob commitment, does not verify.
 
 .NET 10 has a type `System.Security.Cryptography.SlhDsa`; a file that imports both namespaces needs an alias for one of them.
 
@@ -169,12 +180,13 @@ The folder `work` is ignored by git: it is a place for side projects that build 
 - **Not audited**, and the three lean schemes follow drafts. Do not protect anything of value with this code yet.
 - **Timing.** No branch or memory index depends on a secret: secrets enter only as hash inputs. What does vary is public: chain lengths (digits of a digest that the signature reveals) and the number of trials of a randomizer search (the randomizer is in the signature). This is a property of how the code is written; it has not been measured.
 - **State.** The stateful schemes (leanXMSS, leanSig, XMSS, LMS) are only as safe as the storage of their counter. The key objects refuse to go backwards within a process and nothing more.
-- **Other processors.** The fast paths need AVX-512 (F, BW, DQ, VL). With AVX2 only, the schemes on Keccak and SHA-256 generate keys and sign 2.6 to 3.6 times slower and leanSig 1.5 to 1.7 times slower. They stay ahead of the same references built without AVX-512 (SLH-DSA 1.2 to 1.4 times faster than the SPHINCS+ code, leanXMSS about 1.1 times faster than leanVM), and SLH-DSA is then still about three times faster than OpenSSL (see [performance](docs/performance.md#without-avx-512)). ARM64 runs the plain code. Nothing has been run on ARM64 or on a big-endian machine.
+- **Other processors.** The fast paths need AVX-512 (F, BW, DQ, VL). With AVX2 only, the schemes on Keccak and SHA-256 generate keys and sign 2.6 to 3.6 times slower and leanSig 1.5 to 1.7 times slower. They stay ahead of the same references built without AVX-512 (SLH-DSA 1.2 to 1.4 times faster than the SPHINCS+ code, leanXMSS about 1.1 times faster than leanVM), and SLH-DSA is then still about three times faster than OpenSSL (see [performance](docs/performance.md#without-avx-512)). ARM64 runs the plain code. Apart from the leanVM verifier, nothing has been run on ARM64; nothing has been run on a big-endian machine.
 - **All threads.** The numbers for twelve threads were measured on a virtual machine where they change by 15% and more from hour to hour, and where twelve busy threads cost 20 to 29% more processor time than one (see [performance](docs/performance.md#all-threads)).
+- **leanVM.** The verifier follows one commit of a protocol that is still changing, and checks proofs of that commit only. It has no LeanDA blob commitments. Its timings are on ARM64 only (see [performance](docs/performance.md#leanvm-aggregate-verification)); its x64 path (PCLMULQDQ) has not been run; the plain path, which x64 falls back to, has.
 - **Not implemented:** leanXMSS as one tree of height 32 (1,556-byte signatures), which its reference adopted on 5 December 2026; the XMSS sets with SHAKE256 or with n = 24, the LMS sets with SHAKE256, SLH-DSA pre-hash in batch form, and the research variants (SPHINCS+C and SPHINCS-alpha as schemes of their own, SHRINCS, Gravity-SPHINCS).
 
 ## Credits and license
 
-The library is written from the specifications, not ported from another implementation. Its tests use vectors of NIST's ACVP server, of RFC 8554, of the `post-quantum-cryptography/KAT` collection and of the lean consensus specification, and keys and signatures made by the Rust reference implementation of leanXMSS and leanSPHINCS (leanVM); the Poseidon1 constants come from the lean specification, which takes them from Plonky3. Details are in [NOTICE](NOTICE). The layout, the test and benchmark runners and the approach follow [bls-net](https://github.com/flcl42/bls-net).
+The library is written from the specifications, not ported from another implementation, except for the leanVM verifier. Its tests use vectors of NIST's ACVP server, of RFC 8554, of the `post-quantum-cryptography/KAT` collection and of the lean consensus specification, and keys and signatures made by the Rust reference implementation of leanXMSS and leanSPHINCS (leanVM); the leanVM aggregate verifier is a port of leanVM's Rust verifier (MIT); the Poseidon1 constants come from the lean specification, which takes them from Plonky3. Details are in [NOTICE](NOTICE). The layout, the test and benchmark runners and the approach follow [bls-net](https://github.com/flcl42/bls-net).
 
 Distributed under the [MIT License](LICENSE).
