@@ -1,16 +1,16 @@
-using System.Security.Cryptography;
 using Nethermind.PQ.Ethereum.LeanSphincs;
 
 /// <summary>
-/// leanSPHINCS against the test vectors of NethermindEth/lean-bindings, the native EIP-8288 backend of the Nethermind
-/// client (https://github.com/NethermindEth/lean-bindings, MIT): 33 signatures under 17 keys that its fixtures tool
+/// The 32-byte-key, 7,740-byte-signature draft of leanSPHINCS against the test vectors of NethermindEth/lean-bindings
+/// (https://github.com/NethermindEth/lean-bindings, MIT): 33 signatures under 17 keys that its fixtures tool
 /// made with the leanSPHINCS of leanVM. The files in Data/LeanBindings are those of
 /// src/bindings/Nethermind.Crypto.Lean/testing/lean-vectors at commit 8dbfc66e4bf0dd7723e531e62bc316c2f416eb53
 /// (branch feature/eip8288-draft-alignment), unchanged.
 /// </summary>
 internal static class LeanSphincsBindingsTests
 {
-    private const int RecordSize = 2 * 32 + LeanSphincs.SignatureSize;
+    private const int SignatureOffset = LeanSphincs.MessageSize + LeanSphincs.PublicKeySize;
+    private const int RecordSize = SignatureOffset + LeanSphincs.SignatureSize;
 
     internal static void Run()
     {
@@ -38,9 +38,9 @@ internal static class LeanSphincsBindingsTests
         {
             for (int at = 0; at < records.Length; at += RecordSize)
             {
-                messages.Add(records[at..(at + 32)]);
-                keys.Add(records[(at + 32)..(at + 64)]);
-                signatures.Add(records[(at + 64)..(at + RecordSize)]);
+                messages.Add(records[at..(at + LeanSphincs.MessageSize)]);
+                keys.Add(records[(at + LeanSphincs.MessageSize)..(at + SignatureOffset)]);
+                signatures.Add(records[(at + SignatureOffset)..(at + RecordSize)]);
             }
         }
         Check.Equal(1, keys.Skip(1).Take(16).Select(Convert.ToHexString).Distinct().Count(), "bindings: sphincs-multi.bin has one key");
@@ -64,14 +64,10 @@ internal static class LeanSphincsBindingsTests
         LeanSphincs.VerifyBatch(allKeys, allMessages, allSignatures, results);
         for (int i = 0; i < count; i++) Check.True(results[i], $"bindings: signature {i} verifies in a batch");
         for (int i = 0; i < count; i += 3) allSignatures[i * LeanSphincs.SignatureSize + (i * 251) % LeanSphincs.SignatureSize] ^= 0x80;
+        for (int i = 0; i < count; i++) results[i] = i % 3 == 0;
         LeanSphincs.VerifyBatch(allKeys, allMessages, allSignatures, results);
         for (int i = 0; i < count; i++) Check.Equal(i % 3 != 0, results[i], $"bindings: signature {i} in a batch with every third one changed");
     }
 
-    private static byte[] Read(string name, string sha256)
-    {
-        byte[] content = File.ReadAllBytes(Check.DataFile(Path.Combine("LeanBindings", name)));
-        Check.Equal(sha256, Convert.ToHexStringLower(SHA256.HashData(content)), $"bindings: the file {name} is unchanged");
-        return content;
-    }
+    private static byte[] Read(string name, string sha256) => Check.ReadVerifiedData(Path.Combine("LeanBindings", name), sha256);
 }

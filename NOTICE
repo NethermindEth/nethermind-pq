@@ -35,6 +35,15 @@ Test data taken from other projects (tests only, not part of the packages):
   CC0-1.0, directory tests/cryptography, commit
   c4474ed422d83b6b735ef802ee43960abe1b788f), unchanged, as leanVM carries them
   at commit 324c10bd3ecfc33375e53e3a4d8573fed145f381.
+- Data/LeanSphincsEthLibFrame.txt contains the seed, message, public key and
+  signature bytes of the EthLib proof-frame signing case, written in the
+  test suite's key/value format. Source: ethereum/EthLib, CC0-1.0,
+  tests/cryptography/leansphincs/sign/sign_frame_signature_hash/data.yaml,
+  commit e0a2b97cfabaedc05701a905b1c4a8ce15247d4c.
+- Data/LeanVm/lean_sphincs_pre_fips205.hex is the previous-encoding rejection
+  fixture from leanEthereum/leanVM, MIT or Apache-2.0,
+  bindings/rust/tests/fixtures/lean_sphincs_pre_fips205.hex, at commit
+  c2212e53beb1cfdc6c42cf9e6e67ff2a7132ec49.
 - Data/LeanBindings holds the leanSPHINCS test vectors of the native EIP-8288
   backend of the Nethermind client
   (https://github.com/NethermindEth/lean-bindings, MIT License, directory

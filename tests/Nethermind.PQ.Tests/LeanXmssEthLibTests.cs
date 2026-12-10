@@ -53,20 +53,13 @@ internal static class LeanXmssEthLibTests
         foreach (EthLibCases.Case c in EthLibCases.Read("xmss", "verify"))
         {
             byte[] publicKey = c.Bytes("public_key"), message = c.Bytes("message"), signature = c.Bytes("signature");
-            EthLibCases.SameAnswer(c, () => LeanXmss.Verify(publicKey, message, signature));
+            if (c.Output is null && (publicKey.Length != LeanXmss.PublicKeySize || message.Length != LeanXmss.MessageSize))
+                Check.Throws<ArgumentException>(() => LeanXmss.Verify(publicKey, message, signature), c.Name);
+            else
+                Check.Equal((bool?)c.Output ?? false, LeanXmss.Verify(publicKey, message, signature), c.Name);
             if (c.Output is bool) batch.Add(c);
         }
         Check.True(batch.Count >= 30 && batch.Exists(c => (bool)c.Output!) && batch.Exists(c => !(bool)c.Output!), "EthLib xmss: the batch has valid and invalid cases");
-        for (int pass = 0; pass < 2; pass++)
-        {
-            bool[] results = new bool[batch.Count];
-            LeanXmss.VerifyBatch(
-                batch.SelectMany(c => c.Bytes("public_key")).ToArray(),
-                batch.SelectMany(c => c.Bytes("message")).ToArray(),
-                batch.SelectMany(c => c.Bytes("signature")).ToArray(),
-                results);
-            for (int i = 0; i < batch.Count; i++) Check.Equal((bool)batch[i].Output!, results[i], batch[i].Name + ", in a batch");
-            batch.Reverse();
-        }
+        EthLibCases.CheckBatches(batch, LeanXmss.VerifyBatch);
     }
 }

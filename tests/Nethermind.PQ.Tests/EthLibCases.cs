@@ -74,17 +74,20 @@ internal static class EthLibCases
     internal static void Unchanged(string scheme, int expectedCases)
     {
         string folder = Folder(scheme);
-        int listed = 0;
-        foreach (string line in File.ReadAllLines(Path.Combine(folder, "SHA256SUMS")))
+        var unlisted = Directory.EnumerateFiles(folder, "data.yaml", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(folder, path).Replace(Path.DirectorySeparatorChar, '/'))
+            .ToHashSet(StringComparer.Ordinal);
+        Check.Equal(expectedCases, unlisted.Count, $"EthLib {scheme}: the number of case files");
+        foreach (string line in File.ReadLines(Path.Combine(folder, "SHA256SUMS")))
         {
             if (line.Length == 0 || line[0] == '#') continue;
             string[] parts = line.Split("  ", 2);
-            byte[] content = File.ReadAllBytes(Path.Combine(folder, parts[1].Replace('/', Path.DirectorySeparatorChar)));
+            if (parts.Length != 2 || !unlisted.Remove(parts[1]))
+                throw new InvalidDataException($"EthLib {scheme}: unexpected or repeated SHA256SUMS entry: {line}");
+            byte[] content = File.ReadAllBytes(Path.Combine(folder, parts[1]));
             Check.Equal(parts[0], Convert.ToHexStringLower(SHA256.HashData(content)), $"EthLib {scheme}: the file {parts[1]} is unchanged");
-            listed++;
         }
-        Check.Equal(expectedCases, listed, $"EthLib {scheme}: the number of listed cases");
-        Check.Equal(expectedCases, Directory.GetFiles(folder, "data.yaml", SearchOption.AllDirectories).Length, $"EthLib {scheme}: the number of case files");
+        Check.Equal(0, unlisted.Count, $"EthLib {scheme}: unlisted case files: {string.Join(", ", unlisted)}");
     }
 
     /// <summary>
@@ -98,19 +101,19 @@ internal static class EthLibCases
     }
 
     /// <summary>
-    /// A verification gives EthLib's answer. An input that EthLib refuses is not accepted: the library answers
-    /// false or throws an <see cref="ArgumentException"/>, as the documentation of each function says.
+    /// Checks every exact-size case in forward and reverse order, requiring the verifier to write every result.
     /// </summary>
-    internal static void SameAnswer(Case c, Func<bool> verify)
+    internal static void CheckBatches(List<Case> batch,
+        Action<ReadOnlySpan<byte>, ReadOnlySpan<byte>, ReadOnlySpan<byte>, Span<bool>, int> verifyBatch)
     {
-        if (c.Output is bool expected)
+        for (int pass = 0; pass < 2; pass++)
         {
-            Check.Equal(expected, verify(), c.Name);
-            return;
+            bool[] results = batch.Select(c => !(bool)c.Output!).ToArray();
+            verifyBatch(batch.SelectMany(c => c.Bytes("public_key")).ToArray(),
+                batch.SelectMany(c => c.Bytes("message")).ToArray(),
+                batch.SelectMany(c => c.Bytes("signature")).ToArray(), results, 1);
+            for (int i = 0; i < batch.Count; i++) Check.Equal((bool)batch[i].Output!, results[i], batch[i].Name + ", in a batch");
+            batch.Reverse();
         }
-        bool accepted;
-        try { accepted = verify(); }
-        catch (ArgumentException) { accepted = false; }
-        Check.True(!accepted, c.Name);
     }
 }

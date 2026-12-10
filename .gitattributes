@@ -2,4 +2,5 @@
 *.sh text eol=lf
 # Test vectors of other projects stay byte for byte as published: the tests compare their SHA-256.
 tests/Nethermind.PQ.Tests/Data/EthLib/** text eol=lf
+tests/Nethermind.PQ.Tests/Data/LeanVm/lean_sphincs_pre_fips205.hex text eol=lf
 *.bin binary
