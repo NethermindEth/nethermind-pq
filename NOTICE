@@ -30,6 +30,29 @@ Test data taken from other projects (tests only, not part of the packages):
   produced (https://github.com/leanEthereum/leanVM, crates/lean_xmss and
   crates/lean_sphincs, commit 324c10bd3ecfc33375e53e3a4d8573fed145f381),
   written by benchmarks/native/leanxmss_bench.rs and leansphincs_bench.rs.
+- Data/EthLib holds the leanSPHINCS and leanXMSS test vectors of EthLib, the
+  specification of the two schemes in Lean (https://github.com/ethereum/EthLib,
+  CC0-1.0, directory tests/cryptography, commit
+  c4474ed422d83b6b735ef802ee43960abe1b788f), unchanged, as leanVM carries them
+  at commit 324c10bd3ecfc33375e53e3a4d8573fed145f381.
+- Data/LeanSphincsEthLibFrame.txt contains the seed, message, public key and
+  signature bytes of the EthLib proof-frame signing case, written in the
+  test suite's key/value format. Source: ethereum/EthLib, CC0-1.0,
+  tests/cryptography/leansphincs/sign/sign_frame_signature_hash/data.yaml,
+  commit e0a2b97cfabaedc05701a905b1c4a8ce15247d4c.
+- Data/LeanVm/lean_sphincs_pre_fips205.hex is the previous-encoding rejection
+  fixture from leanEthereum/leanVM, MIT or Apache-2.0,
+  bindings/rust/tests/fixtures/lean_sphincs_pre_fips205.hex, at commit
+  c2212e53beb1cfdc6c42cf9e6e67ff2a7132ec49.
+- The seed-42-msg-07 public key and signature digest in LeanSphincsCrossTests.cs
+  refer to the EIP-8141 protocol-verifier test in ethereum/go-ethereum PR 36267,
+  core/vm/testdata/precompiles/leanSphincsVerify.json at commit
+  f21fa34eb3bbc1c2b3038ac2403e8805d1cb5cbd.
+- Data/LeanBindings holds the leanSPHINCS test vectors of the native EIP-8288
+  backend of the Nethermind client
+  (https://github.com/NethermindEth/lean-bindings, MIT License, directory
+  src/bindings/Nethermind.Crypto.Lean/testing/lean-vectors, commit
+  8dbfc66e4bf0dd7723e531e62bc316c2f416eb53), unchanged.
 
 The tests and benchmarks use BouncyCastle.Cryptography from NuGet and, when
 it is present on the machine, the libcrypto of OpenSSL.
