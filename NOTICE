@@ -44,6 +44,10 @@ Test data taken from other projects (tests only, not part of the packages):
   fixture from leanEthereum/leanVM, MIT or Apache-2.0,
   bindings/rust/tests/fixtures/lean_sphincs_pre_fips205.hex, at commit
   c2212e53beb1cfdc6c42cf9e6e67ff2a7132ec49.
+- The seed-42-msg-07 public key and signature digest in LeanSphincsCrossTests.cs
+  refer to the EIP-8141 protocol-verifier test in ethereum/go-ethereum PR 36267,
+  core/vm/testdata/precompiles/leanSphincsVerify.json at commit
+  f21fa34eb3bbc1c2b3038ac2403e8805d1cb5cbd.
 - Data/LeanBindings holds the leanSPHINCS test vectors of the native EIP-8288
   backend of the Nethermind client
   (https://github.com/NethermindEth/lean-bindings, MIT License, directory

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Nethermind.PQ.Ethereum.LeanSphincs;
 
 /// <summary>
@@ -38,6 +39,7 @@ internal static class LeanSphincsCrossTests
             Check.True(LeanSphincsIndependent.Verify(expectedKey, message, expectedSignature), $"the independent verifier accepts {file}");
         }
 
+        GethSigningVector(signature);
         PreviousEncoding();
 
         // Fresh keys and messages: each side accepts the other's signatures and rejects the same changed ones.
@@ -61,6 +63,17 @@ internal static class LeanSphincsCrossTests
                 Check.True(!fast, "a changed signature fails");
             }
         }
+    }
+
+    // The second EIP-8141 protocol-verifier vector in go-ethereum PR 36267. Pin the digest of all signature bytes.
+    private static void GethSigningVector(Span<byte> signature)
+    {
+        byte[] seed = Enumerable.Repeat((byte)0x42, 32).ToArray();
+        byte[] message = Enumerable.Repeat((byte)0x07, 32).ToArray();
+        using LeanSphincsPrivateKey key = LeanSphincsPrivateKey.FromSeed(seed);
+        key.Sign(message, signature);
+        Check.Equal(Check.FromHex("fa3cbec584c9d1ff2a079506d275e7b0f39da2ee62284a9648688bb1f606bc1e"), key.PublicKey, "geth seed-42-msg-07 public key");
+        Check.Equal("84d153ff6a07339fadc4656d0526874a84181a64d9788b41ede57a8590f33336", Convert.ToHexStringLower(SHA256.HashData(signature)), "geth seed-42-msg-07 signature");
     }
 
     private static void PreviousEncoding()
