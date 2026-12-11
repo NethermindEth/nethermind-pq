@@ -1,0 +1,16 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"url": "https://github.com/NethermindEth/LeanCIL.git",
+   "type": "git",
+   "subDir": null,
+   "scope": "",
+   "rev": "783b78f4d1bc288c43c927087810d4ac86041c7c",
+   "name": "leancil",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "783b78f4d1bc288c43c927087810d4ac86041c7c",
+   "inherited": false,
+   "configFile": "lakefile.toml"}],
+ "name": "interface",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

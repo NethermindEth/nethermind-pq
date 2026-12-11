@@ -1,0 +1,13 @@
+name = "interface"
+version = "0.1.0"
+defaultTargets = ["NethermindPQ"]
+
+[[require]]
+name = "leancil"
+git = "https://github.com/NethermindEth/LeanCIL.git"
+rev = "783b78f4d1bc288c43c927087810d4ac86041c7c"
+
+# The interface of `Nethermind.PQ`'s assumed `Keccak256` contract, which the gates of its callers import.
+[[lean_lib]]
+name = "NethermindPQ"
+globs = ["NethermindPQ.Hashing.+"]

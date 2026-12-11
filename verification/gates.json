@@ -1,0 +1,212 @@
+{
+  "schema": 1,
+  "proofRoot": ".",
+  "outputRoot": "artifacts/gates",
+  "generatedRoot": "Generated",
+  "defaults": {
+    "assembly": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.Ethereum.dll"
+  },
+  "selection": {
+    "all": [
+      "../global.json",
+      "../Directory.Build.props",
+      "../src/Nethermind.PQ.Ethereum/Nethermind.PQ.Ethereum.csproj",
+      "../src/Nethermind.PQ.Ethereum/LeanSphincs/LeanSphincsN18Core.cs",
+      "lakefile.toml",
+      "lake-manifest.json",
+      "lean-toolchain",
+      "Nethermind",
+      "Specs",
+      "interface",
+      "contracts"
+    ]
+  },
+  "gates": [
+    {
+      "name": "Height-scalar",
+      "method": "LeanSphincsN18Core::Height(int)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/Height.lean",
+      "theorem": "LeanSphincsProof.Height.correctness"
+    },
+    {
+      "name": "LayerOffset-scalar",
+      "method": "LeanSphincsN18Core::LayerOffset(int)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/LayerOffset.lean",
+      "theorem": "LeanSphincsProof.LayerOffset.correctness"
+    },
+    {
+      "name": "PositionTree-scalar",
+      "method": "LeanSphincsN18Core::PositionTree(uint,int)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/PositionTree.lean",
+      "theorem": "LeanSphincsProof.PositionTree.correctness"
+    },
+    {
+      "name": "PositionLeaf-scalar",
+      "method": "LeanSphincsN18Core::PositionLeaf(uint,int)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/PositionLeaf.lean",
+      "theorem": "LeanSphincsProof.PositionLeaf.correctness"
+    },
+    {
+      "name": "WriteBigEndian-scalar",
+      "method": "LeanSphincsN18Core::WriteBigEndian(System.Span`1<System.Byte>,ulong,int)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/WriteBigEndian.lean",
+      "theorem": "LeanSphincsProof.WriteBigEndian.correctness"
+    },
+    {
+      "name": "Digits-scalar",
+      "method": "LeanSphincsN18Core::Digits(System.ReadOnlySpan`1<System.Byte>,System.Span`1<int>)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/Digits.lean",
+      "theorem": "LeanSphincsProof.Digits.correctness"
+    },
+    {
+      "name": "SplitDigest-scalar",
+      "method": "LeanSphincsN18Core::SplitDigest(System.ReadOnlySpan`1<System.Byte>,System.Span`1<int>)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/SplitDigest.lean",
+      "theorem": "LeanSphincsProof.SplitDigest.correctness"
+    },
+    {
+      "name": "WriteAddress-scalar",
+      "method": "LeanSphincsN18Core::WriteAddress(System.Span`1<System.Byte>,int,ulong,int,uint,uint,uint)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/WriteAddress.lean",
+      "theorem": "LeanSphincsProof.WriteAddress.correctness"
+    },
+    {
+      "name": "WriteDigestInput-scalar",
+      "method": "LeanSphincsN18Core::WriteDigestInput(System.Span`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/WriteDigestInput.lean",
+      "theorem": "LeanSphincsProof.WriteDigestInput.correctness"
+    },
+    {
+      "name": "Th-scalar",
+      "method": "LeanSphincsN18Core::Th(System.ReadOnlySpan`1<System.Byte>,int,System.Span`1<System.Byte>)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/Th.lean",
+      "theorem": "LeanSphincsProof.Th.correctness",
+      "imports": [
+        "contracts/Nethermind.PQ.leancil.contracts"
+      ],
+      "importImplementations": {
+        "Nethermind.PQ": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll"
+      },
+      "importSha256": {
+        "Nethermind.PQ": "f618317fe19aafa51f6eeb7e0e7195ff1c2d55f342b5919db30838ae9c9b12f2"
+      },
+      "importInterfaceSha256": {
+        "Nethermind.PQ": "8034b250ae25a7e69d6c05de0dc7533af43ea71a9a27cce647e8ce416581e346"
+      }
+    },
+    {
+      "name": "Climb-scalar",
+      "method": "LeanSphincsN18Core::Climb(System.Span`1<System.Byte>,int,ulong,int,uint,uint,System.ReadOnlySpan`1<System.Byte>,int,System.Span`1<System.Byte>)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/Climb.lean",
+      "theorem": "LeanSphincsProof.Climb.correctness",
+      "imports": [
+        "contracts/Nethermind.PQ.leancil.contracts"
+      ],
+      "importImplementations": {
+        "Nethermind.PQ": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll"
+      },
+      "importSha256": {
+        "Nethermind.PQ": "f618317fe19aafa51f6eeb7e0e7195ff1c2d55f342b5919db30838ae9c9b12f2"
+      },
+      "importInterfaceSha256": {
+        "Nethermind.PQ": "8034b250ae25a7e69d6c05de0dc7533af43ea71a9a27cce647e8ce416581e346"
+      }
+    },
+    {
+      "name": "ForsPublicKey-scalar",
+      "method": "LeanSphincsN18Core::ForsPublicKey(System.Span`1<System.Byte>,ulong,uint,System.ReadOnlySpan`1<int>,System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/ForsPublicKey.lean",
+      "theorem": "LeanSphincsProof.ForsPublicKey.correctness",
+      "imports": [
+        "contracts/Nethermind.PQ.leancil.contracts"
+      ],
+      "importImplementations": {
+        "Nethermind.PQ": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll"
+      },
+      "importSha256": {
+        "Nethermind.PQ": "f618317fe19aafa51f6eeb7e0e7195ff1c2d55f342b5919db30838ae9c9b12f2"
+      },
+      "importInterfaceSha256": {
+        "Nethermind.PQ": "8034b250ae25a7e69d6c05de0dc7533af43ea71a9a27cce647e8ce416581e346"
+      }
+    },
+    {
+      "name": "WotsPublicKey-scalar",
+      "method": "LeanSphincsN18Core::WotsPublicKey(System.Span`1<System.Byte>,int,ulong,uint,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/WotsPublicKey.lean",
+      "theorem": "LeanSphincsProof.WotsPublicKey.correctness",
+      "imports": [
+        "contracts/Nethermind.PQ.leancil.contracts"
+      ],
+      "importImplementations": {
+        "Nethermind.PQ": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll"
+      },
+      "importSha256": {
+        "Nethermind.PQ": "f618317fe19aafa51f6eeb7e0e7195ff1c2d55f342b5919db30838ae9c9b12f2"
+      },
+      "importInterfaceSha256": {
+        "Nethermind.PQ": "8034b250ae25a7e69d6c05de0dc7533af43ea71a9a27cce647e8ce416581e346"
+      }
+    },
+    {
+      "name": "Verify-scalar",
+      "method": "LeanSphincsN18Core::Verify(System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>)",
+      "profiles": [
+        "scalar"
+      ],
+      "proof": "Nethermind/PQ/Ethereum/LeanSphincs/Gates/Verify.lean",
+      "theorem": "LeanSphincsProof.Verify.correctness",
+      "imports": [
+        "contracts/Nethermind.PQ.leancil.contracts"
+      ],
+      "importImplementations": {
+        "Nethermind.PQ": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll"
+      },
+      "importSha256": {
+        "Nethermind.PQ": "f618317fe19aafa51f6eeb7e0e7195ff1c2d55f342b5919db30838ae9c9b12f2"
+      },
+      "importInterfaceSha256": {
+        "Nethermind.PQ": "8034b250ae25a7e69d6c05de0dc7533af43ea71a9a27cce647e8ce416581e346"
+      }
+    }
+  ]
+}

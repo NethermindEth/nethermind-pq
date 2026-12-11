@@ -1,0 +1,157 @@
+name: Verification
+
+on:
+  pull_request:
+    # The proof sources and their vendoring script, the C# the gates extract and the build inputs of its assembly.
+    paths: &inputs
+      - .github/workflows/verification.yml
+      - global.json
+      - Directory.Build.props
+      - scripts/check-committed.sh
+      - scripts/vendor-lean-sphincs-spec.py
+      - src/Directory.Build.props
+      - src/Nethermind.PQ/**
+      - src/Nethermind.PQ.Ethereum/**
+      - tests/Nethermind.PQ.Tests/Check.cs
+      - tests/Nethermind.PQ.Tests/Keccak*.cs
+      - tests/Nethermind.PQ.Tests/Nethermind.PQ.Tests.csproj
+      - tests/Nethermind.PQ.Tests/Program.cs
+      - tests/Nethermind.PQ.Tests/TestOptions.cs
+      - verification/**
+  push:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+  ELAN_VERSION: v4.2.4
+  ELAN_SHA256: 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
+  LEAN_SPHINCS_COMMIT: 164608fbb6652e77625b1d024ab85a8c738d808e
+  # The SDK that builds the Nethermind.PQ.dll whose SHA-256 gates.json and the Keccak256 contract pin; another SDK
+  # can compile a different assembly.
+  PROOF_SDK: 11.0.100
+
+jobs:
+  gates:
+    name: Specification and gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Check the vendored specification
+        run: |
+          git init --quiet "$RUNNER_TEMP/lean-sphincs"
+          git -C "$RUNNER_TEMP/lean-sphincs" fetch --quiet --depth 1 https://github.com/ethereum/lean-sphincs.git \
+            "$LEAN_SPHINCS_COMMIT"
+          git -C "$RUNNER_TEMP/lean-sphincs" checkout --quiet FETCH_HEAD
+          python3 scripts/vendor-lean-sphincs-spec.py "$RUNNER_TEMP/lean-sphincs"
+          scripts/check-committed.sh verification/Specs verification/SpecTests
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.PROOF_SDK }}
+
+      # Without this, global.json's roll-forward would let a preinstalled SDK build the assembly.
+      - name: Pin the SDK
+        run: |
+          jq --arg sdk "$PROOF_SDK" '.sdk.version = $sdk | .sdk.rollForward = "disable"' global.json > "$RUNNER_TEMP/global.json"
+          mv "$RUNNER_TEMP/global.json" global.json
+          dotnet --version
+
+      # Reproducible, so that Nethermind.PQ.dll has the SHA-256 that gates.json and the Keccak256 contract pin.
+      - name: Build Nethermind.PQ.Ethereum
+        run: >-
+          dotnet build src/Nethermind.PQ.Ethereum/Nethermind.PQ.Ethereum.csproj -c Release -f net11.0
+          -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
+
+      # The gates assume Keccak256's contract instead of proving it, so its known answers run on the assembly they pin.
+      - name: Test the managed Keccak
+        run: |
+          dotnet run --project tests/Nethermind.PQ.Tests -c Release -f net11.0 -p:ContinuousIntegrationBuild=true \
+            -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none -- --filter Keccak
+          cmp src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll \
+            tests/Nethermind.PQ.Tests/bin/Release/net11.0/Nethermind.PQ.dll
+
+      - name: Cache Lean toolchain
+        uses: actions/cache@v5
+        with:
+          path: ~/.elan
+          key: verification-elan-${{ runner.os }}-${{ env.ELAN_VERSION }}-${{ hashFiles('verification/lean-toolchain') }}
+
+      - name: Install elan
+        run: |
+          if [[ ! -x "$HOME/.elan/bin/elan" ]]; then
+            archive="$RUNNER_TEMP/elan.tar.gz"
+            curl --fail --location --retry 3 --retry-all-errors --output "$archive" \
+              "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+            echo "$ELAN_SHA256  $archive" | sha256sum --check
+            tar -xzf "$archive" -C "$RUNNER_TEMP"
+            "$RUNNER_TEMP/elan-init" -y --default-toolchain none --no-modify-path
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install "$(< verification/lean-toolchain)"
+
+      # Built outside the repository so that no NuGet source of the repository can supply the tool.
+      - name: Install leancil
+        working-directory: ${{ runner.temp }}
+        env:
+          MANIFEST: ${{ github.workspace }}/verification/lake-manifest.json
+        run: |
+          revision=$(jq -r '.packages[] | select(.name == "leancil") | .rev' "$MANIFEST")
+          git init --quiet leancil-source
+          git -C leancil-source fetch --quiet --depth 1 https://github.com/NethermindEth/LeanCIL.git "$revision"
+          git -C leancil-source checkout --quiet FETCH_HEAD
+          dotnet pack leancil-source/Extractor -c Release -o leancil-package
+          package=$(basename leancil-package/Nethermind.LeanCIL.*.nupkg .nupkg)
+          dotnet tool install Nethermind.LeanCIL --tool-path leancil-tool --add-source leancil-package \
+            --version "${package#Nethermind.LeanCIL.}"
+          echo "$RUNNER_TEMP/leancil-tool" >> "$GITHUB_PATH"
+
+      # The vendored specification, its known answers and the refinement theorems.
+      - name: Build the Lean library
+        working-directory: verification
+        run: lake build
+
+      # Overwrites the committed sidecar, so the gates check the export and the last step catches a stale commit.
+      - name: Export the Keccak256 contract
+        working-directory: verification/interface
+        run: |
+          lake build
+          leancil export-contracts exports.json --output ../contracts/Nethermind.PQ.leancil.contracts
+
+      - name: Check gates
+        working-directory: verification
+        run: |
+          mkdir -p artifacts
+          leancil gates gates.json 2>&1 | tee artifacts/gates.log
+
+      - name: Check the committed contract
+        run: scripts/check-committed.sh verification/contracts
+
+      - name: Upload gate artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-gates-${{ github.run_attempt }}
+          path: |
+            verification/artifacts
+            verification/Generated
+            verification/contracts
+          if-no-files-found: ignore
+          retention-days: 14
