@@ -27,6 +27,7 @@ Console.WriteLine($"{RuntimeInformation.FrameworkDescription}; {RuntimeInformati
     ("LeanXmss", LeanXmssTests.Run),
     ("LeanSphincs", LeanSphincsTests.Run),
     ("LeanSphincsCross", LeanSphincsCrossTests.Run),
+    ("LeanSphincsN18", LeanSphincsN18Tests.Run),
     ("LeanSig", LeanSigTests.Run),
     ("Readme", ReadmeTests.Run),
 ];
