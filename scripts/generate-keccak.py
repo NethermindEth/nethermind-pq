@@ -3,10 +3,10 @@ src/Nethermind.PQ.Ethereum/LeanVm/LeanVmKeccakRounds.cs.
 
     python scripts/generate-keccak.py
 
-The three permutations (one state in general registers, four states in AVX2 registers, eight states in AVX-512
-registers) have the same round, so the round is written once here and printed three times. The rotation amounts and
-the lane moves of the rho and pi steps are computed from their definition in FIPS 202, not typed in. The AVX2 code
-keeps its lanes in aligned memory (body_memory); the other two keep them in local variables (body).
+The permutations (one state in general registers, two states in Arm64 Neon registers, four states in AVX2 registers,
+eight states in AVX-512 registers) have the same round, so the round is written once here and printed for each. The
+rotation amounts and the lane moves of the rho and pi steps are computed from their definition in FIPS 202, not typed
+in. The AVX2 code keeps its lanes in aligned memory (body_memory); the others keep them in local variables (body).
 """
 from pathlib import Path
 
@@ -47,6 +47,7 @@ class Scalar:
     def xor_rol(self, a, d, n): return f"BitOperations.RotateLeft({a} ^ {d}, {n})" if n else f"{a} ^ {d}"
     def chi(self, a, b, c): return f"{a} ^ (~{b} & {c})"
     def constant(self): return "Unsafe.Add(ref constants, round)"
+    def theta_d(self, x): return self.xor(f"c{(x + 4) % 5}", self.rol(f"c{(x + 1) % 5}", 1))
 
 
 class Avx2(Scalar):
@@ -74,6 +75,25 @@ class Avx512(Scalar):
     def constant(self): return "Vector512.Create(Unsafe.Add(ref constants, round))"
 
 
+class Neon(Scalar):
+    """Two states per 128-bit register with the base Arm64 instructions: a rotation is a shift and a shift-and-insert."""
+    name, type_ = "Neon", "Vector128<ulong>"
+    two_steps = True
+    def rol(self, a, n): return f"AdvSimd.ShiftRightAndInsert(AdvSimd.ShiftLeftLogical({a}, {n}), {a}, {64 - n})"
+    def chi(self, a, b, c): return f"{a} ^ Vector128.AndNot({c}, {b})"
+    def constant(self): return "Vector128.Create(Unsafe.Add(ref constants, round))"
+
+
+class NeonSha3(Neon):
+    """Two states per 128-bit register with the SHA3 extension of Armv8.2: three-way XOR (EOR3), XOR and rotate (XAR,
+    RAX1) and the chi step (BCAX) are one instruction each."""
+    name, two_steps = "NeonSha3", False
+    def xor5(self, a): return f"Sha3.Xor(Sha3.Xor({a[0]}, {a[1]}, {a[2]}), {a[3]}, {a[4]})"
+    def xor_rol(self, a, d, n): return f"Sha3.XorRotateRight({a}, {d}, {64 - n})" if n else f"{a} ^ {d}"
+    def chi(self, a, b, c): return f"Sha3.BitwiseClearXor({a}, {c}, {b})"
+    def theta_d(self, x): return f"Sha3.BitwiseRotateLeftBy1AndXor(c{(x + 4) % 5}, c{(x + 1) % 5})"
+
+
 def rounds(k, indent, count=24):
     pad = " " * indent
     out = [f"{pad}for (nint round = 0; round < {count}; round++)", f"{pad}{{"]
@@ -81,7 +101,7 @@ def rounds(k, indent, count=24):
     for x in range(5):
         out.append(f"{p}{k.type_} c{x} = {k.xor5([f'a{x + 5 * y}' for y in range(5)])};")
     for x in range(5):
-        out.append(f"{p}{k.type_} d{x} = {k.xor(f'c{(x + 4) % 5}', k.rol(f'c{(x + 1) % 5}', 1))};")
+        out.append(f"{p}{k.type_} d{x} = {k.theta_d(x)};")
     for dest in range(25):
         src, column, rot = SOURCE[dest]
         if getattr(k, "two_steps", False) and rot:
@@ -105,7 +125,7 @@ def last_round(k, indent, lanes):
     for x in range(5):
         out.append(f"{p}{k.type_} c{x} = {k.xor5([f'a{x + 5 * y}' for y in range(5)])};")
     for x in range(5):
-        out.append(f"{p}{k.type_} d{x} = {k.xor(f'c{(x + 4) % 5}', k.rol(f'c{(x + 1) % 5}', 1))};")
+        out.append(f"{p}{k.type_} d{x} = {k.theta_d(x)};")
     for dest in range(5):
         src, column, rot = SOURCE[dest]
         if getattr(k, "two_steps", False) and rot:
@@ -211,6 +231,7 @@ def main():
         "using System.Runtime.CompilerServices;",
         "using System.Runtime.InteropServices;",
         "using System.Runtime.Intrinsics;",
+        "using System.Runtime.Intrinsics.Arm;",
         "using System.Runtime.Intrinsics.X86;",
         "",
         "namespace Nethermind.PQ.Hashing;",
@@ -222,7 +243,7 @@ def main():
         "/// A state is 25 lanes of 64 bits; lane x + 5y holds the bits of column x and row y, least significant bit first.",
         "/// Eight states are kept lane by lane: element 8 * lane + k is that lane of state k, so one lane of all eight",
         "/// states is one 512-bit register. With AVX-512 the eight states cost little more than one; with AVX2 they are",
-        "/// done as two groups of four; without either, one after another.",
+        "/// done as two groups of four; on Arm64 as four groups of two; without vectors, one after another.",
         "/// </remarks>",
         "public static class KeccakF1600",
         "{",
@@ -232,8 +253,8 @@ def main():
         "    /// <summary>The number of states that <see cref=\"PermuteX8\"/> permutes.</summary>",
         "    public const int Width = 8;",
         "",
-        "    /// <summary>The number of states that one vector instruction handles on this machine: 8, 4 or 1.</summary>",
-        "    public static int VectorWidth => Avx512F.IsSupported ? 8 : Avx2.IsSupported ? 4 : 1;",
+        "    /// <summary>The number of states that one vector instruction handles on this machine: 8, 4, 2 or 1.</summary>",
+        "    public static int VectorWidth => Avx512F.IsSupported ? 8 : Avx2.IsSupported ? 4 : AdvSimd.Arm64.IsSupported ? 2 : 1;",
         "",
         "    private static ReadOnlySpan<ulong> RoundConstants =>",
         "    [",
@@ -256,6 +277,7 @@ def main():
         "    {",
         "        if (Avx512F.IsSupported) PermuteX8Avx512(ref state);",
         "        else if (Avx2.IsSupported) PermuteX8Avx2(ref state);",
+        "        else if (AdvSimd.Arm64.IsSupported) PermuteX8Neon(ref state);",
         "        else PermuteX8Scalar(ref state);",
         "    }",
         "",
@@ -269,6 +291,7 @@ def main():
         "    {",
         "        if (Avx512F.IsSupported) PermuteX8First4Avx512(ref state);",
         "        else if (Avx2.IsSupported) PermuteX8First4Avx2(ref state);",
+        "        else if (AdvSimd.Arm64.IsSupported) PermuteX8First4Neon(ref state);",
         "        else PermuteX8First4Scalar(ref state);",
         "    }",
         "",
@@ -290,9 +313,48 @@ def main():
         "        PermuteX4First4Avx2(ref Unsafe.Add(ref state, 4));",
         "    }",
         "",
+        "    internal static void PermuteX8First4Neon(ref ulong state)",
+        "    {",
+        "#if NET11_0_OR_GREATER",
+        "        if (Sha3.IsSupported)",
+        "        {",
+        "            for (nint k = 0; k < Width; k += 2) PermuteX2First4NeonSha3(ref Unsafe.Add(ref state, k));",
+        "            return;",
+        "        }",
+        "#endif",
+        "        PermuteX8First4NeonBase(ref state);",
+        "    }",
+        "",
+        "    internal static void PermuteX8First4NeonBase(ref ulong state)",
+        "    {",
+        "        for (nint k = 0; k < Width; k += 2) PermuteX2First4Neon(ref Unsafe.Add(ref state, k));",
+        "    }",
+        "",
         "    /// <summary>",
-        "    /// <see cref=\"PermuteX8\"/> without vector instructions: the path of a machine that has neither AVX-512 nor AVX2.",
-        "    /// It runs on every machine; a caller picks it to test or to time its own code on that path.",
+        "    /// <see cref=\"PermuteX8\"/> with Arm64 Neon instructions, two states at a time, with the SHA3 extension when the",
+        "    /// processor has it. The caller checks <see cref=\"AdvSimd.Arm64.IsSupported\"/> first.",
+        "    /// </summary>",
+        "    public static void PermuteX8Neon(ref ulong state)",
+        "    {",
+        "#if NET11_0_OR_GREATER",
+        "        if (Sha3.IsSupported)",
+        "        {",
+        "            for (nint k = 0; k < Width; k += 2) PermuteX2NeonSha3(ref Unsafe.Add(ref state, k));",
+        "            return;",
+        "        }",
+        "#endif",
+        "        PermuteX8NeonBase(ref state);",
+        "    }",
+        "",
+        "    /// <summary><see cref=\"PermuteX8Neon\"/> without the SHA3 extension, on every Arm64 processor.</summary>",
+        "    internal static void PermuteX8NeonBase(ref ulong state)",
+        "    {",
+        "        for (nint k = 0; k < Width; k += 2) PermuteX2Neon(ref Unsafe.Add(ref state, k));",
+        "    }",
+        "",
+        "    /// <summary>",
+        "    /// <see cref=\"PermuteX8\"/> without vector instructions: the path of a machine that has neither AVX-512, AVX2",
+        "    /// nor Arm64 Neon. It runs on every machine; a caller picks it to test or to time its own code on that path.",
         "    /// </summary>",
         "    public static void PermuteX8Scalar(ref ulong state)",
         "    {",
@@ -371,7 +433,27 @@ def main():
     ]
     lines += body(Avx512(), lambda i: f"Vector512.LoadUnsafe(ref state, {8 * i})",
                   lambda i, v: f"{v}.StoreUnsafe(ref state, {8 * i})", 4)
-    lines += ["    }", "}", ""]
+    lines += ["    }"]
+    neon_load = lambda i: f"Vector128.LoadUnsafe(ref state, {8 * i})"
+    neon_store = lambda i, v: f"{v}.StoreUnsafe(ref state, {8 * i})"
+    for k, guard in ((Neon(), False), (NeonSha3(), True)):
+        for lanes, label in ((None, ""), (4, "First4")):
+            summary = (f"Permutes two states: lane i of state k is element 8 * i + k, for k below two."
+                       if lanes is None else f"<see cref=\"PermuteX2{k.name}\"/> producing only lanes 0 to 3.")
+            lines += [""]
+            if guard:
+                lines += ["#if NET11_0_OR_GREATER"]
+            lines += [
+                f"    /// <summary>{summary}</summary>",
+                "    [MethodImpl(MethodImplOptions.AggressiveOptimization)]",
+                f"    private static void PermuteX2{label}{k.name}(ref ulong state)",
+                "    {",
+            ]
+            lines += body(k, neon_load, neon_store, lanes)
+            lines += ["    }"]
+            if guard:
+                lines += ["#endif"]
+    lines += ["}", ""]
     TARGET.parent.mkdir(parents=True, exist_ok=True)
     TARGET.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"wrote {TARGET} ({len(lines)} lines)")

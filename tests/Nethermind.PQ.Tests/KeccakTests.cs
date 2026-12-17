@@ -1,15 +1,22 @@
+using System.Runtime.Intrinsics.Arm;
 using System.Security.Cryptography;
 using Nethermind.PQ.Hashing;
 using Org.BouncyCastle.Crypto.Digests;
 
 /// <summary>
 /// The Keccak engine against two other implementations: the one of the operating system that .NET calls, and the
-/// managed one of BouncyCastle. All three widths of the permutation are run, whatever the machine prefers.
+/// managed one of BouncyCastle. Every path of the permutation that the machine can run is checked against the plain one.
 /// </summary>
 internal static class KeccakTests
 {
     internal static void Run()
     {
+        if (!AdvSimd.Arm64.IsSupported) Console.WriteLine("  Arm64 not supported: the Neon paths are not tested");
+#if NET11_0_OR_GREATER
+        else if (!Sha3.IsSupported) Console.WriteLine("  Arm64 SHA3 not supported: its paths are not tested");
+#else
+        else Console.WriteLine("  .NET 10: the Arm64 SHA3 paths are not built and not tested");
+#endif
         Check.Equal(Check.FromHex("c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"), Keccak256(""), "Keccak-256 of nothing");
         Check.Equal(Check.FromHex("4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"), Keccak256("abc"), "Keccak-256 of abc");
 
@@ -64,7 +71,7 @@ internal static class KeccakTests
             }
         }
 
-        // The three widths of the permutation give the same eight states.
+        // Every path of the permutation gives the same eight states.
         ulong[] start = new ulong[200], scalar = new ulong[200], other = new ulong[200];
         for (int round = 0; round < 50; round++)
         {
@@ -90,18 +97,30 @@ internal static class KeccakTests
                 KeccakF1600.PermuteX8Avx512(ref other[0]);
                 Check.True(scalar.AsSpan().SequenceEqual(other), "AVX-512 permutation");
             }
+            if (AdvSimd.Arm64.IsSupported)
+            {
+                start.CopyTo(other, 0);
+                KeccakF1600.PermuteX8Neon(ref other[0]);
+                Check.True(scalar.AsSpan().SequenceEqual(other), "Neon permutation");
+                start.CopyTo(other, 0);
+                KeccakF1600.PermuteX8NeonBase(ref other[0]);
+                Check.True(scalar.AsSpan().SequenceEqual(other), "Neon permutation without SHA3");
+            }
             // The variants that produce only the first four lanes: those lanes agree, the others are untouched.
-            foreach (int path in new[] { 0, 1, 2, 3 })
+            foreach (int path in new[] { 0, 1, 2, 3, 4, 5 })
             {
                 if (path == 2 && !System.Runtime.Intrinsics.X86.Avx2.IsSupported) continue;
                 if (path == 3 && !System.Runtime.Intrinsics.X86.Avx512F.IsSupported) continue;
+                if (path >= 4 && !AdvSimd.Arm64.IsSupported) continue;
                 start.CopyTo(other, 0);
                 switch (path)
                 {
                     case 0: KeccakF1600.PermuteX8First4(ref other[0]); break;
                     case 1: KeccakF1600.PermuteX8First4Scalar(ref other[0]); break;
                     case 2: KeccakF1600.PermuteX8First4Avx2(ref other[0]); break;
-                    default: KeccakF1600.PermuteX8First4Avx512(ref other[0]); break;
+                    case 3: KeccakF1600.PermuteX8First4Avx512(ref other[0]); break;
+                    case 4: KeccakF1600.PermuteX8First4Neon(ref other[0]); break;
+                    default: KeccakF1600.PermuteX8First4NeonBase(ref other[0]); break;
                 }
                 Check.True(scalar.AsSpan(0, 32).SequenceEqual(other.AsSpan(0, 32)), $"first four lanes, path {path}");
                 Check.True(start.AsSpan(32).SequenceEqual(other.AsSpan(32)), $"other lanes untouched, path {path}");

@@ -3,7 +3,9 @@
     python scripts/generate-keccak-single.py
 
 Every design is written as a list of operations, run here on random states against a plain Keccak-f[1600] written
-from FIPS 202 (so the lane-move and rotation tables are checked before any C# exists), and then printed as C#.
+from FIPS 202 (so the lane-move and rotation tables are checked before any C# exists), and then printed as C#. The
+one-lane-per-register designs (LaneKit, Sha3LaneKit) print the round of the eight-state code and are checked by the
+tests only.
 """
 import random
 import sys
@@ -675,6 +677,14 @@ class LaneKit:
     def rc(self, e): return f"{e} ^ Vector128.CreateScalarUnsafe({{rc}})"
 
 
+class Sha3LaneKit(LaneKit):
+    """One lane per 128-bit register with the Arm64 SHA3 extension: EOR3, RAX1, XAR and BCAX."""
+    def xor5(self, a): return f"Sha3.Xor(Sha3.Xor({a[0]}, {a[1]}, {a[2]}), {a[3]}, {a[4]})"
+    def d(self, cm, cp): return f"Sha3.BitwiseRotateLeftBy1AndXor({cm}, {cp})"
+    def b(self, a, d, rot): return f"Sha3.XorRotateRight({a}, {d}, {64 - rot})" if rot else f"{a} ^ {d}"
+    def chi(self, b0, b1, b2): return f"Sha3.BitwiseClearXor({b0}, {b2}, {b1})"
+
+
 def lanes_unrolled(k, name, summary):
     out = [f"    /// <summary>{summary}</summary>",
            "    [MethodImpl(MethodImplOptions.AggressiveOptimization)]",
@@ -708,33 +718,65 @@ def lanes_unrolled(k, name, summary):
     return out
 
 
+def lanes_round(k, s_, t, rc, pad, rows=5, lanes=5):
+    """One round from the lane variables s_ to t; with fewer rows or lanes, only that part of the result."""
+    out = []
+    for x in range(5):
+        out.append(f"{pad}c{x} = {k.xor5([f'{s_}{x + 5 * y}' for y in range(5)])};")
+    for x in range(5):
+        out.append(f"{pad}d{x} = {k.d(f'c{(x + 4) % 5}', f'c{(x + 1) % 5}')};")
+    for row in range(rows):
+        for x in range(5):
+            src, col, rot = SOURCE[5 * row + x]
+            out.append(f"{pad}b{x} = {k.b(f'{s_}{src}', f'd{col}', rot)};")
+        for x in range(lanes):
+            e = k.chi(f"b{x}", f"b{(x + 1) % 5}", f"b{(x + 2) % 5}")
+            if row == 0 and x == 0:
+                e = k.rc(e).replace("{rc}", rc)
+            out.append(f"{pad}{t}{5 * row + x} = {e};")
+    return out
+
+
+def lanes_locals(k):
+    out = [f"        {k.type_} a{i} = {k.load(i)};" for i in range(25)]
+    out.append(f"        {k.type_} " + ", ".join(f"e{i}" for i in range(25)) + ";")
+    out.append(f"        {k.type_} " + ", ".join(f"c{x}" for x in range(5)) + ", " + ", ".join(f"d{x}" for x in range(5)) + ", " + ", ".join(f"b{x}" for x in range(5)) + ";")
+    return out
+
+
+def lanes_loop(k, count, indent):
+    pad = " " * indent
+    out = [f"{pad}for (nint round = 0; round < {count}; round += 2)", f"{pad}{{"]
+    for half, (s_, t) in enumerate((("a", "e"), ("e", "a"))):
+        out += lanes_round(k, s_, t, f"Unsafe.Add(ref constants, round + {half})", pad + "    ")
+    out.append(f"{pad}}}")
+    return out
+
+
 def lanes_two_round(k, name, summary):
     out = [f"    /// <summary>{summary}</summary>",
            "    [MethodImpl(MethodImplOptions.AggressiveOptimization)]",
            f"    internal static void {name}(ref ulong state)", "    {",
            "        ref ulong constants = ref MemoryMarshal.GetReference(RoundConstants);"]
+    out += lanes_locals(k)
+    out += lanes_loop(k, 24, 8)
     for i in range(25):
-        out.append(f"        {k.type_} a{i} = {k.load(i)};")
-    out.append(f"        {k.type_} " + ", ".join(f"e{i}" for i in range(25)) + ";")
-    out.append(f"        {k.type_} " + ", ".join(f"c{x}" for x in range(5)) + ", " + ", ".join(f"d{x}" for x in range(5)) + ", " + ", ".join(f"b{x}" for x in range(5)) + ";")
-    out.append("        for (nint round = 0; round < 24; round += 2)")
-    out.append("        {")
-    for half, (s_, t) in enumerate((("a", "e"), ("e", "a"))):
-        for x in range(5):
-            out.append(f"            c{x} = {k.xor5([f'{s_}{x + 5 * y}' for y in range(5)])};")
-        for x in range(5):
-            out.append(f"            d{x} = {k.d(f'c{(x + 4) % 5}', f'c{(x + 1) % 5}')};")
-        for row in range(5):
-            for x in range(5):
-                src, col, rot = SOURCE[5 * row + x]
-                out.append(f"            b{x} = {k.b(f'{s_}{src}', f'd{col}', rot)};")
-            for x in range(5):
-                e = k.chi(f"b{x}", f"b{(x + 1) % 5}", f"b{(x + 2) % 5}")
-                if row == 0 and x == 0:
-                    e = k.rc(e).replace("{rc}", f"Unsafe.Add(ref constants, round + {half})")
-                out.append(f"            {t}{5 * row + x} = {e};")
-    out.append("        }")
-    for i in range(25):
+        out.append(f"        {k.store(i, f'a{i}')};")
+    out.append("    }")
+    return out
+
+
+def lanes_first4(k, name, summary):
+    """22 rounds in the loop, round 22 whole, and of round 23 only lanes 0 to 3; lanes 4 to 24 are not written."""
+    out = [f"    /// <summary>{summary}</summary>",
+           "    [MethodImpl(MethodImplOptions.AggressiveOptimization)]",
+           f"    internal static void {name}(ref ulong state)", "    {",
+           "        ref ulong constants = ref MemoryMarshal.GetReference(RoundConstants);"]
+    out += lanes_locals(k)
+    out += lanes_loop(k, 22, 8)
+    out += lanes_round(k, "a", "e", "Unsafe.Add(ref constants, 22)", "        ")
+    out += lanes_round(k, "e", "a", "Unsafe.Add(ref constants, 23)", "        ", rows=1, lanes=4)
+    for i in range(4):
         out.append(f"        {k.store(i, f'a{i}')};")
     out.append("    }")
     return out
@@ -803,6 +845,7 @@ def main():
         "using System.Runtime.CompilerServices;",
         "using System.Runtime.InteropServices;",
         "using System.Runtime.Intrinsics;",
+        "using System.Runtime.Intrinsics.Arm;",
         "using System.Runtime.Intrinsics.X86;",
         "",
         "namespace Nethermind.PQ.Hashing;",
@@ -817,8 +860,10 @@ def main():
         "/// With AVX-512 each row is one 512-bit register (lanes 5 to 7 kept zero); pi takes each output row from the",
         "/// five input rows with three permutations, theta is added to each output row by two permutations of the",
         "/// column parity (so theta and pi run side by side), rho is one variable rotation per output row, and chi is",
-        "/// two lane rotations and one TernaryLogic per row. Without AVX-512 the state is permuted in general registers,",
-        "/// each round reading its lanes from memory and writing its rows to a second buffer.",
+        "/// two lane rotations and one TernaryLogic per row. On Arm64 with the SHA3 extension (.NET 11) each lane is kept",
+        "/// in one 128-bit register. Otherwise the state is permuted in general registers, each round reading its lanes",
+        "/// from memory and writing its rows to a second buffer; on Arm64, which has the registers, all 25 lanes stay in",
+        "/// local variables instead.",
         "/// No branch or memory index depends on the state, so the time does not depend on the data.",
         "/// </remarks>",
         "public static class KeccakF1600Single",
@@ -826,8 +871,12 @@ def main():
         "    /// <summary>The number of lanes that <see cref=\"Absorb17\"/> takes per block: the rate of SHA3-256 and Keccak-256.</summary>",
         "    public const int Rate17 = 17;",
         "",
-        "    /// <summary>True when this class uses AVX-512 on this machine; otherwise it uses general registers.</summary>",
-        "    public static bool IsAccelerated => Avx512F.IsSupported;",
+        "    /// <summary>True when this class uses vector instructions here: AVX-512, or Arm64 SHA3 on .NET 11.</summary>",
+        "    public static bool IsAccelerated =>",
+        "#if NET11_0_OR_GREATER",
+        "        Sha3.IsSupported ||",
+        "#endif",
+        "        Avx512F.IsSupported;",
         "",
         "    private static ReadOnlySpan<ulong> RoundConstants =>",
         "    [",
@@ -842,6 +891,9 @@ def main():
         "    public static void Permute(ref ulong state)",
         "    {",
         "        if (Avx512F.IsSupported) PermuteAvx512FusedLateRho(ref state);",
+        "#if NET11_0_OR_GREATER",
+        "        else if (Sha3.IsSupported) PermuteLanesSha3(ref state);",
+        "#endif",
         "        else PermuteFallback(ref state);",
         "    }",
         "",
@@ -853,6 +905,9 @@ def main():
         "    public static void PermuteFirst4(ref ulong state)",
         "    {",
         "        if (Avx512F.IsSupported) PermuteFirst4Avx512(ref state);",
+        "#if NET11_0_OR_GREATER",
+        "        else if (Sha3.IsSupported) PermuteFirst4LanesSha3(ref state);",
+        "#endif",
         "        else PermuteFirst4Fallback(ref state);",
         "    }",
         "",
@@ -866,25 +921,34 @@ def main():
         "    {",
         "        if (count <= 0) return;",
         "        if (Avx512F.IsSupported) Absorb17Avx512(ref state, ref lanes, count);",
+        "#if NET11_0_OR_GREATER",
+        "        else if (Sha3.IsSupported) Absorb17LanesSha3(ref state, ref lanes, count);",
+        "#endif",
         "        else Absorb17Fallback(ref state, ref lanes, count);",
         "    }",
         "",
-        "    /// <summary>The path of <see cref=\"PermuteFirst4\"/> for machines without AVX-512.</summary>",
+        "    /// <summary>The path of <see cref=\"PermuteFirst4\"/> for machines without AVX-512 or Arm64 SHA3.</summary>",
         "    internal static void PermuteFirst4Fallback(ref ulong state) => KeccakF1600.PermuteFirst4Plain(ref state);",
         "",
-        "    /// <summary>The path of <see cref=\"Absorb17\"/> for machines without AVX-512.</summary>",
+        "    /// <summary>The path of <see cref=\"Absorb17\"/> for machines without AVX-512 or Arm64 SHA3.</summary>",
         "    internal static void Absorb17Fallback(ref ulong state, ref ulong lanes, int count)",
         "    {",
         "        for (int block = 0; block < count; block++)",
         "        {",
         "            ref ulong input = ref Unsafe.Add(ref lanes, Rate17 * block);",
         "            for (int i = 0; i < Rate17; i++) Unsafe.Add(ref state, i) ^= Unsafe.Add(ref input, i);",
-        "            PermuteScalarMemory(ref state);",
+        "            PermuteFallback(ref state);",
         "        }",
         "    }",
         "",
-        "    /// <summary>The path of <see cref=\"Permute\"/> for machines without AVX-512.</summary>",
-        "    internal static void PermuteFallback(ref ulong state) => PermuteScalarMemory(ref state);",
+        "    /// <summary>The path of <see cref=\"Permute\"/> for machines without AVX-512 or Arm64 SHA3.</summary>",
+        "    /// <remarks>Arm64 has the registers to keep all 25 lanes in locals; x86 has 15, so it keeps them in memory.</remarks>",
+        "    [MethodImpl(MethodImplOptions.AggressiveInlining)]",
+        "    internal static void PermuteFallback(ref ulong state)",
+        "    {",
+        "        if (RuntimeInformation.ProcessArchitecture == Architecture.Arm64) PermuteScalarTwoRound(ref state);",
+        "        else PermuteScalarMemory(ref state);",
+        "    }",
         "",
     ]
     for d in (late, fused, planes):
@@ -892,6 +956,23 @@ def main():
     lines += emit_first(late, "PermuteFirst4Avx512") + [""]
     lines += emit_absorb(late, "Absorb17Avx512") + [""]
     lines += lanes_two_round(LaneKit(), "PermuteLanesTwoRound", "One lane per 128-bit register (no lane moves at all, as in the eight-state code), a loop of two rounds.") + [""]
+    lines += ["#if NET11_0_OR_GREATER"]
+    lines += lanes_two_round(Sha3LaneKit(), "PermuteLanesSha3", "One lane per 128-bit register with the Arm64 SHA3 extension, a loop of two rounds.")
+    lines += [""] + lanes_first4(Sha3LaneKit(), "PermuteFirst4LanesSha3", "<see cref=\"PermuteLanesSha3\"/>, but only lanes 0 to 3 of the result are made and written.")
+    lines += [
+        "",
+        "    /// <summary><see cref=\"Absorb17\"/> with <see cref=\"PermuteLanesSha3\"/>.</summary>",
+        "    internal static void Absorb17LanesSha3(ref ulong state, ref ulong lanes, int count)",
+        "    {",
+        "        for (int block = 0; block < count; block++)",
+        "        {",
+        "            ref ulong input = ref Unsafe.Add(ref lanes, Rate17 * block);",
+        "            for (int i = 0; i < Rate17; i++) Unsafe.Add(ref state, i) ^= Unsafe.Add(ref input, i);",
+        "            PermuteLanesSha3(ref state);",
+        "        }",
+        "    }",
+    ]
+    lines += ["#endif", ""]
     lines += scalar_two_round() + [""] + scalar_memory()
     if everything:
         lines += [""] + lanes_unrolled(LaneKit(), "PermuteLanesUnrolled", "One lane per 128-bit register, 24 rounds written out, rows in place.")

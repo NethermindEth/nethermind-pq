@@ -271,8 +271,8 @@ One thread; full rounds, except SLH-DSA with short rounds (`--quick`). The other
 |  | verify, 64 at once, per signature | 12.6 µs | 20.6 µs | 1.63 | 2.9 |
 | leanSPHINCS | key generation | 17.6 ms | 48.1 ms | 2.7 | 3.3 |
 |  | sign, mean of 64 messages | 16.6 ms | 93.2 ms | 5.6 | 3.3 |
-|  | verify | 61.2 µs | 92.2 µs | 1.51 | 3.0 |
-|  | verify, 64 at once, per signature | 35.7 µs | 92.2 µs | 2.6 | 3.1 |
+|  | verify, measured before the one-state change | 61.2 µs | 92.2 µs | 1.51 | 3.0 |
+|  | verify, 64 at once, per signature, measured before the one-state change | 35.7 µs | 92.2 µs | 2.6 | 3.1 |
 | leanSig | key generation of the smallest key | 10.1 s | 12.1 s | 1.20 | 1.68 |
 |  | sign | 360 µs | 3,742 µs | 10.4 | 1.54 |
 |  | verify | 211 µs | 279 µs | 1.32 | 3.7 |
@@ -292,9 +292,11 @@ One thread; full rounds, except SLH-DSA with short rounds (`--quick`). The other
 |  | sign | 57.5 µs | 3,579 µs | 62 | 3.1 |
 |  | verify | 73.9 µs | 437 µs | 5.9 | 2.8 |
 
+The 54 chained one-state calls of a leanSPHINCS verification now take the one-state `Permute` (0.157 µs, [design.md](design.md)) instead of the AVX2 `PermuteX8` (0.512 µs), so these kernel figures predict about 19 µs less per verification; this has not been measured.
+
 What the table says:
 
-- **Keccak and SHA-256.** Key generation and signing are 2.6 to 3.6 times slower than with AVX-512, which is about the ratio of the kernels (3.4 for eight Keccak states, 3.3 for sixteen SHA-256 states). The verification of one signature loses 1.7 to 3.0 times, depending on how well one signature fills the wider batches of the AVX-512 path.
+- **Keccak and SHA-256.** Key generation and signing are 2.6 to 3.6 times slower than with AVX-512, which is about the ratio of the kernels (3.4 for eight Keccak states, 3.3 for sixteen SHA-256 states). The verification of one signature loses 1.7 to 3.0 times, depending on how well one signature fills the wider batches of the AVX-512 path (the leanSPHINCS rows were measured before the one-state change).
 - **leanSig** loses 1.5 to 1.7 times where it works in batches. Its single verification loses 3.7 times: the hashes that depend on one another (the leaf sponge and the Merkle path) use the one-state Poseidon1 that keeps a state in a 512-bit and a 256-bit register, and without AVX-512 they run in plain code. `VerifyBatch` does not have this problem.
 - **Against the references on the same instruction set**, this library stays ahead in every row. For SLH-DSA over all twelve sets: key generation 1.24 to 1.43 times faster than the SPHINCS+ code, signing 1.25 to 1.40 times, verification 1.25 to 1.42 times; here both sides hash four Keccak states or eight SHA-256 states per instruction, so this is the distance between the two programs and no longer between two register widths. leanXMSS is 1.07 to 1.13 times faster than its reference.
 - **Against the libraries.** OpenSSL and BouncyCastle are not affected by the setting. Over the twelve SLH-DSA sets the AVX2 path generates keys 3.3 to 3.7 times faster than OpenSSL, signs 3.3 to 3.6 times faster and verifies 2.5 to 3.0 times faster.
