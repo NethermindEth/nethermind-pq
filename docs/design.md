@@ -115,42 +115,25 @@ plain code; the message schedule and the round are one `vpternlogd` and a few ro
 
 ## leanXMSS
 
-The scheme is specified in the draft *leanXMSS* of November 2026: 2^32 one-time keys in two layers of trees of height
-16, WOTS+C one-time signatures with 58 chains of four positions and a digest whose digits must sum to 106, a 32-byte
-public key and a 2,404-byte signature.
+The [December draft](https://github.com/ethereum/lean-xmss/blob/627950c605b243fa4abbf5942ec8037e30951586/formal/Scheme/Spec.lean)
+uses a single height-32 Merkle tree. The 40-byte public key is the public parameter P followed by the root.
+A signature has a four-byte big-endian index, a 20-byte randomizer, 80 chain values and 32 authentication
+nodes of 20 bytes each. The 40-byte message is framed with the context `leanXMSS:160-v1` padded with
+three zeros. The leanVM 1dc2549 encoding has the same sizes but reverses the public key halves, uses
+a little-endian index and binds a different context. Its signatures are incompatible.
 
-The draft is still moving. On 5 December 2026 the reference implementation (leanVM, `crates/lean_xmss`) changed to
-one tree of height 32 with 64 chains, a target sum of 133 and 1,556-byte signatures, and to keys that cover a range
-of indices. This library implements the two-layer draft, which is what the consensus specification drafts and the
-measurements here refer to; its keys and signatures are equal to those of the last two-layer commit of the reference
-(324c10bd). The one-tree form is not implemented.
-
-Every hash input of the scheme is a whole number of 64-bit lanes and every value is 16 bytes, so the implementation
-has no byte handling at all between reading a signature and writing one.
-
-- **A tree** (key generation builds the top tree; the first signature under a bottom tree builds that tree) is
-  212 * 2^16 - 1 hashes. Eight neighbouring leaves are built together: 29 hashes give the 58 chain starts, each chain
-  runs its three steps for all eight leaves in lockstep, the hash of the chain ends is an eight-block sponge on eight
-  states. The loop costs what the permutation costs: 19 ns per hash, 260 ms for a tree on one thread. Leaves are
-  independent, so threads divide the time.
-- **The randomizer search** tries about 2^20 randomizers per signature, one hash each. Eight are tried per
-  permutation; only the two lanes of the randomizer change between calls; a vector compare of the upper lane rejects
-  4,095 of 4,096 results before anything else is looked at. With several threads the search space is handed out in
-  order in pieces of 4,096 trials, and the lowest piece that finds a codeword wins, so the result is the least
-  counter, as the specification requires, whatever the number of threads.
-- **Chains of different lengths** (verification walks each of the 58 chains zero to three steps; signing the same)
-  go through a scheduler that keeps eight chains in the eight states, the longest walks first, and puts a new chain
-  into a slot as soon as its chain is done. The 68 chain steps of one layer take nine or ten permutations.
-- **Verification of one signature** is 186 hashes; the chain steps are batched, the leaf sponge and the path are
-  chains of dependent hashes and run on one state. `VerifyBatch` verifies eight signatures together, where every one
-  of the 186 steps is a permutation of eight states: 4.3 µs per signature against 10.6 µs alone.
-- **The private key** is the 32-byte seed. The object keeps the top tree and the two bottom trees that were used or
-  prepared last (2 MB each) and the top-layer signature of each. It refuses to sign with an index below one that has
-  signed, or to sign a second message with the same index; what an earlier run of the program signed, the caller has
-  to tell it (`firstUnusedIndex`).
-
-Timing depends only on public values: the number of search trials (the randomizer is in the signature, and the
-starting value is a hash output that reveals nothing), and the chain positions (the digits of a public digest).
+- **Key generation.** The seed and inclusive index range determine P and the randomizer secret. The full
+  range hashes all 2^32 leaves. A shorter range uses the [reference signer's](https://github.com/ethereum/lean-xmss/blob/627950c605b243fa4abbf5942ec8037e30951586/evm/xmss.py)
+  pruned tree for testing, deriving a surrogate with SHAKE256 for each missing sibling at the boundary.
+  The signer keeps levels 10 through 32 and one 1,024-leaf block. Crossing a block boundary rebuilds
+  the lower levels for that block. Workers share the public upper tree and each have their own block.
+- **Signing.** Eight randomizers are tested together. The first whose digest has base-4 digit sum 160
+  wins. Each digit specifies how many of the chain's three steps to open. The key permits an exact retry
+  of the most recent signature. Restoring from a seed also needs the original range and first unused
+  index. A restored key refuses every earlier index, even for an all-zero message.
+- **Verification.** A codeword leaves 80 chain steps. The digest, chain steps, hash of the chain ends and
+  authentication path use 114 Keccak-256 calls in total, or 126 permutations. Both signing and verification
+  hash groups of eight chains. Batch verification also folds eight authentication paths in parallel.
 
 ## leanSPHINCS
 
@@ -275,17 +258,16 @@ does not share its code:
 | XMSS | the key generation, signing and verification vectors of the `post-quantum-cryptography/KAT` collection for the three single-tree sets; a plain second implementation written from RFC 8391 and the reference C code. XMSS^MT has no independent vectors and is checked against the second implementation only |
 | leanSig | the Poseidon1 vectors of Plonky3 that the specification quotes, and the permutation against plain 64-bit and big-integer versions; the specification's literal vectors for the hash layer; the keys of the specification's test fixtures and the first production key of `leanEthereum/leansig-test-keys`, rebuilt exactly from their seeds; a plain second implementation written from the specification's Python for keys, signatures and the sliding of the prepared interval. There are no published signature vectors: signatures are checked against the second implementation only |
 | Primitives | a plain implementation of each scheme on BouncyCastle's Keccak, one hash at a time: equal keys and signatures, and the measured number of search trials against the computed probability |
-| leanXMSS | the test vectors of EthLib, the specification of the scheme in Lean, for the form with two layers: the full run checks 50 key generation, signing and verification cases. The 36 verification cases with exact-size inputs also run in forward and reverse batches, including signatures with valid paths whose digest misses the codeword requirement. The quick run skips three valid signing cases. The 8 signature-index fixtures are checked against the manifest; the Rust reference implementation (leanVM, `crates/lean_xmss` at commit 324c10bd, the last one with two layers): equal public keys and complete signatures for three vectors that the reference made (the first index, an index in another bottom tree, the last index); a reference written from the specification text alone by someone who did not see the library's code, on BouncyCastle's Keccak: equal public key and complete signature for a fixed vector, equal one-time signatures (including which randomizer the search finds) on both layers, equal tree nodes, and each verifier accepts the other's signatures and rejects the same changed ones |
+| leanXMSS | five [execution-spec registration proofs](https://github.com/ethereum/execution-specs/blob/69d2b689511fc30302802ec3cf2cfb8d6197a111/packages/testing/src/execution_testing/forks/forks/eips/bogota/contracts/leanxmss_pop_chain_1.json), public keys and signature digests of the Python reference, valid openings with digit sums 159 and 161 that must fail, mutations, batch verification and state recovery |
 
 ### Signature formats
 
-The `LeanSphincs` and `LeanXmss` APIs take 32-byte keys and 32-byte messages. The test vectors pin the signature format as well as the key length.
+The test vectors pin the signature format as well as the key length.
 
 | Parameter set | Key / message (bytes) | Signature (bytes) | Coverage |
 |---|---:|---:|---|
 | leanSPHINCS, November n=16 | 32 / 32 | 7,740 | EthLib key generation, signing and verification, the proof-frame signing vector, and the draft-alignment bindings fixtures. The pre-FIPS-205 fixture has the same sizes and must fail verification. [EthLib proof-frame vector](https://github.com/ethereum/EthLib/blob/e0a2b97cfabaedc05701a905b1c4a8ce15247d4c/tests/cryptography/leansphincs/sign/format.md) · [leanVM encoding checks](https://github.com/leanEthereum/leanVM/blob/c2212e53beb1cfdc6c42cf9e6e67ff2a7132ec49/bindings/rust/tests/sphincs_known_answer.rs) |
-| leanXMSS, two layers | 32 / 32 | 2,404 | EthLib and Rust vectors for the two-layer API. [EIP-8450 parameter set](https://github.com/ethereum/EIPs/blob/e8e98ae4fce5b6c632c8d25b73c0dfc26472e354/EIPS/eip-8450.md) |
+| leanXMSS | 40 / 40 | 2,264 | [EIP-8483](https://eips.ethereum.org/EIPS/eip-8483) registration proofs and single-tree reference signatures. |
 | leanSPHINCS, n=18 | 36 / 36 | 5,646 | The November API tests require rejection of 36-byte keys and messages. The standalone specification and leanVM beta.3 publish positive vectors for n=18. [Specification vectors](https://github.com/ethereum/lean-sphincs/blob/164608fbb6652e77625b1d024ab85a8c738d808e/formal/Tests/Spec.lean) · [Rust known answer](https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/crates/lean_sphincs/tests/lean_sphincs/known_answer.hex) |
-| leanXMSS, one layer | 32 / 32 or 36 / 36 | 1,556 or 1,894, respectively | Separate parameter sets. The two-layer API tests require an exception for 36-byte keys and messages. [32-byte-key reference](https://github.com/leanEthereum/leanVM/tree/c2212e53beb1cfdc6c42cf9e6e67ff2a7132ec49/crates/lean_xmss) · [36-byte-key reference](https://github.com/leanEthereum/leanVM/tree/c61a17c4349fc810cb3715cf6d7ae71a871da365/crates/lean_xmss) |
 
 The lean-bindings pin matters even for 32-byte keys. Its draft-alignment fixtures use 7,740-byte signatures, while the reference on its `main` branch at `8d54d31` uses 6,176. The fixture reader checks the key and signature in the witness and reads the message separately. [Draft-alignment fixtures](https://github.com/NethermindEth/lean-bindings/tree/8dbfc66e4bf0dd7723e531e62bc316c2f416eb53/src/bindings/Nethermind.Crypto.Lean/testing/lean-vectors) · [6,176-byte reference](https://github.com/NethermindEth/lean-bindings/blob/8d54d3165d453f340420cf39d8da174e497c50bc/src/ffi/crates/lean_sphincs/src/sphincs-v2-reference-0.json)
