@@ -1,7 +1,8 @@
 nethermind-pq (Nethermind.PQ, Nethermind.PQ.Ethereum)
 
 The code is written from the specifications of its schemes: FIPS 180-4
-(SHA-2), FIPS 202 (SHA-3), FIPS 205 (SLH-DSA), NIST SP 800-208, RFC 8391
+(SHA-2), FIPS 202 (SHA-3), FIPS 204 (ML-DSA), FIPS 205 (SLH-DSA),
+NIST SP 800-208, RFC 8391
 (XMSS), RFC 8554 (LMS and HSS), the lean consensus specification of Ethereum
 (https://github.com/leanEthereum/leanSpec) for leanSig, and the leanXMSS and
 leanSPHINCS specification drafts. It is not a port of another implementation,
@@ -50,46 +51,35 @@ Constants taken from other projects:
 
 Test data taken from other projects (tests only, not part of the packages):
 
+- Data/MlDsa44.txt contains the first group of ML-DSA-sigVer-FIPS204 from
+  NIST ACVP-Server, commit c719d09ba78c58c8a2083f0967c23fafb2e088bc.
 - Data/LmsAcvp.json and Data/SlhDsaAcvpSample.json are samples of the NIST
   ACVP-Server vectors (https://github.com/usnistgov/ACVP-Server, commit
   c719d09ba78c58c8a2083f0967c23fafb2e088bc).
+- Data/SlhProofs.json contains the SLH-DSA proof vectors from ethereum/EIPs,
+  assets/eip-8562/verifier-vectors.json at commit
+  ea99442667b658338af46ef95037f893c0723430 (CC0-1.0).
 - Data/XmssKat.json is taken from
   https://github.com/post-quantum-cryptography/KAT, directory XMSS, commit
   f238e347b1323344208eb316df9993c923334817.
 - The LMS vectors in LmsTestsRfcVectors.cs are those of RFC 8554, Appendix F.
 - The leanSig vectors are those of leanEthereum/leanSpec, and an excerpt of
   the first key of https://github.com/leanEthereum/leansig-test-keys.
-- Data/LeanXmssRustVector*.txt and Data/LeanSphincsRustVector*.txt are keys
-  and signatures that the Rust reference implementation of the two schemes
-  produced (https://github.com/leanEthereum/leanVM, crates/lean_xmss and
-  crates/lean_sphincs, commit 324c10bd3ecfc33375e53e3a4d8573fed145f381),
-  written by benchmarks/native/leanxmss_bench.rs and leansphincs_bench.rs.
+- Data/leanxmss_pop_chain_1.json is the unmodified EIP-8483 proof fixture in
+  packages/testing/src/execution_testing/forks/forks/eips/bogota/contracts
+  at https://github.com/ethereum/execution-specs, CC0-1.0, commit
+  69d2b689511fc30302802ec3cf2cfb8d6197a111.
+- The leanXMSS signing test vectors and Data/LeanXmssWrongSums.txt were
+  generated using evm/xmss.py from https://github.com/ethereum/lean-xmss
+  at 627950c605b243fa4abbf5942ec8037e30951586.
+- Data/LeanSphincsN20Vectors.txt contains the known answers from
+  formal/Tests/Spec.lean and a zero-seed key and signature produced by
+  evm/sphincs.py from https://github.com/ethereum/lean-sphincs, MIT or
+  Apache-2.0, commit b8baf1bfaf5037632236cad4cb3479dfc36985fb. The script
+  scripts/extract-lean-sphincs-vectors.py assembles the fixture.
 - Data/LeanVm*.proof and Data/LeanVm*.claims are aggregate proofs and their
   claims that leanVM at commit 1dc254984ed1ec6e8256bced8fe210871df777e2
   produced, written by benchmarks/native/leanvm_bench.rs.
-- Data/EthLib holds the leanSPHINCS and leanXMSS test vectors of EthLib, the
-  specification of the two schemes in Lean (https://github.com/ethereum/EthLib,
-  CC0-1.0, directory tests/cryptography, commit
-  c4474ed422d83b6b735ef802ee43960abe1b788f), unchanged, as leanVM carries them
-  at commit 324c10bd3ecfc33375e53e3a4d8573fed145f381.
-- Data/LeanSphincsEthLibFrame.txt contains the seed, message, public key and
-  signature bytes of the EthLib proof-frame signing case, written in the
-  test suite's key/value format. Source: ethereum/EthLib, CC0-1.0,
-  tests/cryptography/leansphincs/sign/sign_frame_signature_hash/data.yaml,
-  commit e0a2b97cfabaedc05701a905b1c4a8ce15247d4c.
-- Data/LeanVm/lean_sphincs_pre_fips205.hex is the previous-encoding rejection
-  fixture from leanEthereum/leanVM, MIT or Apache-2.0,
-  bindings/rust/tests/fixtures/lean_sphincs_pre_fips205.hex, at commit
-  c2212e53beb1cfdc6c42cf9e6e67ff2a7132ec49.
-- The seed-42-msg-07 public key and signature digest in LeanSphincsCrossTests.cs
-  refer to the EIP-8141 protocol-verifier test in ethereum/go-ethereum PR 36267,
-  core/vm/testdata/precompiles/leanSphincsVerify.json at commit
-  f21fa34eb3bbc1c2b3038ac2403e8805d1cb5cbd.
-- Data/LeanBindings holds the leanSPHINCS test vectors of the native EIP-8288
-  backend of the Nethermind client
-  (https://github.com/NethermindEth/lean-bindings, MIT License, directory
-  src/bindings/Nethermind.Crypto.Lean/testing/lean-vectors, commit
-  8dbfc66e4bf0dd7723e531e62bc316c2f416eb53), unchanged.
 
 The tests and benchmarks use BouncyCastle.Cryptography from NuGet and, when
 it is present on the machine, the libcrypto of OpenSSL. For differential tests
@@ -102,10 +92,9 @@ reference implementation (https://github.com/sphincs/sphincsplus).
 scripts/build-native-references.ps1: the eXtended Keccak Code Package
 (https://github.com/XKCP/XKCP), the LMS and HSS implementation of the authors
 of RFC 8554 (https://github.com/cisco/hash-sigs), the XMSS reference
-implementation (https://github.com/XMSS/xmss-reference), leanSig
-(https://github.com/leanEthereum/leanSig) and leanVM
-(https://github.com/leanEthereum/leanVM). The timing programs for them are in
-benchmarks/native. Both scripts use the w64devkit compiler
+implementation (https://github.com/XMSS/xmss-reference) and leanSig
+(https://github.com/leanEthereum/leanSig). The timing programs for them
+are in benchmarks/native. Both scripts use the w64devkit compiler
 (https://github.com/skeeto/w64devkit); the second also uses a Rust toolchain
 when one is installed.
 

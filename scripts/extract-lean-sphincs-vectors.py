@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Writes tests/Nethermind.PQ.Tests/Data/LeanSphincsN20Vectors.txt: the hex vectors of formal/Tests/Spec.lean of
+ethereum/lean-sphincs, one `name = hex` line each, in the order of that file.
+
+    python3 scripts/extract-lean-sphincs-vectors.py <lean-sphincs checkout> <zero-seed vector file>
+
+The second file holds two lines, the public key and the signature of `evm/sphincs.py` for the seed 0^32,
+the standard profile and the message 00 01 ... 27 (the `__main__` of that file); they become `zeroPublicKey` and
+`zeroSignature`."""
+
+import os
+import re
+import sys
+
+if len(sys.argv) != 3:
+    sys.exit(__doc__)
+
+source = open(os.path.join(sys.argv[1], "formal", "Tests", "Spec.lean"), encoding="utf-8").read()
+out = []
+# `def name : Bytes := hex "..."` or `hex ("..." ++ "..." ...)`
+for name, body in re.findall(r'^def (\w+) : Bytes := hex \(?((?:\s*"[0-9a-f]*"(?:\s*\+\+)?)+)\)?', source, re.M):
+    out.append((name, "".join(re.findall(r'"([0-9a-f]*)"', body))))
+surrogates = re.search(r'def surrogates : List Bytes := \[(.*?)\]', source, re.S).group(1)
+out.append(("surrogates", "".join(re.findall(r'"([0-9a-f]*)"', surrogates))))
+for name, value in re.findall(r'#guard run \(wotsPk P seed 2 0 (\d+)\) = hex "([0-9a-f]*)"', source):
+    out.append((f"wotsPk{name}", value))
+pk, sig = open(sys.argv[2], encoding="ascii").read().split()
+if not re.fullmatch(r"[0-9a-fA-F]{80}", pk) or not re.fullmatch(r"[0-9a-fA-F]{13544}", sig):
+    sys.exit("Expected a 40-byte public key and 6,772-byte signature in hex.")
+out += [("zeroPublicKey", pk), ("zeroSignature", sig)]
+path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests", "Nethermind.PQ.Tests", "Data", "LeanSphincsN20Vectors.txt")
+with open(path, "w") as f:
+    for name, value in out:
+        f.write(f"{name} = {value}\n")
+print("\n".join(f"{n}: {len(v) // 2} bytes" for n, v in out))

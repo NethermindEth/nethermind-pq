@@ -5,8 +5,6 @@
 #   lms          LMS and HSS of the authors of RFC 8554 (cisco/hash-sigs), C, SHA-256 of OpenSSL
 #   xmss         XMSS and XMSS^MT of the authors of RFC 8391 (XMSS/xmss-reference), C, SHA-256 of OpenSSL
 #   leansig      leanSig (leanEthereum/leanSig), Rust on Plonky3
-#   leanxmss     leanXMSS (leanEthereum/leanVM, crates/lean_xmss), Rust; the last commit with two layers of trees
-#   leansphincs  leanSPHINCS (leanEthereum/leanVM, crates/lean_sphincs), Rust; the same commit
 #
 # The SPHINCS+ reference for SLH-DSA is built by scripts\build-native-baselines.ps1 and timed by the C# benchmark
 # itself. Run that script first: it downloads the C compiler (w64devkit) that this script uses.
@@ -19,26 +17,18 @@
 # lock file of its repository. Everything is compiled for this processor (-march=native, target-cpu=native),
 # unless -Arch names another one: "x86-64-v3" stops at AVX2, which is what a processor without AVX-512 would run.
 # The programs and the results of another -Arch get its name as a suffix (artifacts\native-references-x86-64-v3.txt).
-# Two things differ then. The XKCP program is the one for four states in AVX2 registers, in the three forms the
-# package offers. And leanVM gets one line changed, in a source folder of its own: its Keccak chooses AVX-512
-# while the program runs when the processor has it, whatever the compiler was told, so that choice is taken out.
+# With x86-64-v3 the XKCP program runs four states in AVX2 registers in all three forms the package offers.
 #
 #     pwsh scripts\build-native-references.ps1                      # everything
 #     pwsh scripts\build-native-references.ps1 -Only lms,xmss       # some of it
-#     pwsh scripts\build-native-references.ps1 -Only leanxmss,leansphincs -Vectors
 #     pwsh scripts\build-native-references.ps1 -Arch x86-64-v3
-#
-# -Vectors also writes the keys and signatures of the two leanVM references into the tests' Data folder
-# (LeanXmssRustVector*.txt, LeanSphincsRustVector*.txt). They are deterministic, so the files do not change.
 param(
     [string[]]$Only = @(),
-    [switch]$Vectors,
     [string]$Arch = "native",
     [string]$XkcpCommit = "d789b57c26dd7d5f628f7527c2bd006bc33b6a93",
     [string]$HashSigsCommit = "77688282cbfc0070f5355efeae8d2ea2f57b9168",
     [string]$XmssReferenceCommit = "171ccbd26f098542a67eb5d2b128281c80bd71a6",
     [string]$LeanSigCommit = "c08a3bae74b0d85379cab72dcbefa4091546ecbb",
-    [string]$LeanVmCommit = "324c10bd3ecfc33375e53e3a4d8573fed145f381",
     [string]$LibCrypto = ""
 )
 
@@ -131,10 +121,9 @@ if (!$cargo) {
     $candidate = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
     if (Test-Path -LiteralPath $candidate) { $cargo = $candidate }
 }
-if (!$cargo) { Write-Warning "No cargo: the Rust references (leanSig, leanXMSS, leanSPHINCS) are skipped. Install Rust from https://rustup.rs with the toolchain stable-x86_64-pc-windows-gnu." }
+if (!$cargo) { Write-Warning "Skipping the leanSig reference because cargo is unavailable. Install Rust from https://rustup.rs with the toolchain stable-x86_64-pc-windows-gnu." }
 
 $shim = Join-Path $harness "openssl-shim"
-$vectorFolder = Join-Path $repoRoot "tests\Nethermind.PQ.Tests\Data"
 $programs = [System.Collections.Generic.List[object]]::new()
 
 if (Test-Wanted "keccak") {
@@ -197,38 +186,6 @@ if ((Test-Wanted "leansig") -and $cargo) {
     $program = Join-Path $leanSig "target$suffix\release\pq_bench.exe"
     $programs.Add(@("leanSig: leanEthereum/leanSig $LeanSigCommit (Rust), one thread, microseconds per call", $program, @("1"), "1"))
     $programs.Add(@("leanSig: the same, all threads, microseconds per call", $program, @("3")))
-}
-
-if (((Test-Wanted "leanxmss") -or (Test-Wanted "leansphincs")) -and $cargo) {
-    $leanVm = Get-Source "leanVM-two-layer$($Arch -eq 'native' ? '' : '-avx2')" "https://github.com/leanEthereum/leanVM" $LeanVmCommit
-    $vectorArguments = $Vectors ? @($vectorFolder) : @()
-    $keccakNote = ""
-    if ($Arch -ne "native") {
-        # crates/keccak256 looks at the processor while the program runs and takes AVX-512 when it is there. Remove
-        # that entry from its list, so that the program runs what a processor without AVX-512 would run.
-        $lanes = Join-Path $leanVm "crates\keccak256\src\lanes.rs"
-        $text = [System.IO.File]::ReadAllText($lanes)
-        $choice = '"avx512f" => x86::Avx512, '
-        if ($text.Contains($choice)) { [System.IO.File]::WriteAllText($lanes, $text.Replace($choice, "")) }
-        elseif (!$text.Contains('$ret; "avx2" => x86::Avx2; u64)')) { throw "The line that chooses the Keccak code was not found in $lanes." }
-        $keccakNote = ", its AVX-512 Keccak taken out"
-    }
-    if (Test-Wanted "leanxmss") {
-        $examples = Join-Path $leanVm "crates\lean_xmss\examples"
-        New-Item -ItemType Directory -Force -Path $examples | Out-Null
-        Copy-Item -LiteralPath (Join-Path $harness "leanxmss_bench.rs") -Destination (Join-Path $examples "pq_leanxmss.rs") -Force
-        Invoke-Cargo $leanVm @("-p", "lean_xmss", "--example", "pq_leanxmss")
-        $programs.Add(@("leanXMSS: leanEthereum/leanVM $LeanVmCommit, crates/lean_xmss (Rust, one thread$keccakNote), microseconds per call",
-            (Join-Path $leanVm "target$suffix\release\examples\pq_leanxmss.exe"), (@("3") + $vectorArguments)))
-    }
-    if (Test-Wanted "leansphincs") {
-        $examples = Join-Path $leanVm "crates\lean_sphincs\examples"
-        New-Item -ItemType Directory -Force -Path $examples | Out-Null
-        Copy-Item -LiteralPath (Join-Path $harness "leansphincs_bench.rs") -Destination (Join-Path $examples "pq_leansphincs.rs") -Force
-        Invoke-Cargo $leanVm @("-p", "lean_sphincs", "--example", "pq_leansphincs")
-        $programs.Add(@("leanSPHINCS: leanEthereum/leanVM $LeanVmCommit, crates/lean_sphincs (Rust, one thread$keccakNote), microseconds per call",
-            (Join-Path $leanVm "target$suffix\release\examples\pq_leansphincs.exe"), $vectorArguments))
-    }
 }
 
 # Everything is built before anything is timed, so no compiler runs beside a measurement.
