@@ -237,39 +237,32 @@ steps, tree nodes, leaves and the message hash are Poseidon1 permutations over t
 
 ## leanVM aggregate verification
 
-`LeanVmAggregate.Verify` checks a leanVM aggregate proof (leanSTARK): one proof that every listed leanXMSS and
-leanSPHINCS claim had a valid signature. EIP-8288 admits leanSPHINCS claims only, so its callers pass no leanXMSS
-claims; mixed aggregates are leanVM's general case. It is a port of leanVM's Rust verifier
-(`crates/verifier`, and the statement check of `crates/aggregation`) at commit `17cb5cc6`, protocol version 1, the
-commit of the `Ethereum.LeanPq` 0.19.2 bindings that Nethermind's native backend uses. The Rust verifier has a
-readable Lean transcription (`formal/Statement/Verifier`), which the table names for each module.
+`LeanVmAggregate.Verify` checks a proof that every listed leanXMSS and leanSPHINCS claim had a valid
+signature. It follows the [leanVM Rust verifier](https://github.com/leanEthereum/leanVM/tree/1dc254984ed1ec6e8256bced8fe210871df777e2/crates/verifier)
+and the statement check of `crates/aggregation` at protocol version 11.
 
-- **Statement.** The aggregate is a count (23), the 23 elements of a deferred point in the program's bytecode, and
-  the VM proof. The claims are sorted and deduplicated; the VM's public input is Keccak-256 of the program's
-  Fiat-Shamir IV, the digests of the two claim lists, a zero DA digest, the point and the bytecode's value there.
-- **The program.** Every node of an aggregation tree proves the same program (`guests/lean_ethereum.py`):
-  2^19 instructions, a stacked bytecode of 2^23 words. It is embedded as a compact encoding of its instructions
-  (3.6 MB, 550 kB with Brotli) and expanded on first use (or `Prepare`), 0.4 to 0.9 s; the expansion checks its
-  Fiat-Shamir IV against the pinned one, so a program that is not the commit's is never used. The prepared form
-  groups the bytecode's 2^14-word blocks by value, so an evaluation costs 2.7 ms instead of a pass over 2^23
-  words. Every proof needs one, at the point where the bus's bytecode sumcheck ends; a node needs a second, at the
-  point it defers, while a leaf (the EIP-8288 shape) defers the all-zeros point and reads the first word instead.
-- **Fields.** K = GF(2)[x]/(x^64 + x^4 + x^3 + x + 1) and E = K[y]/(y^2 + xy + 1). A product is a carry-less
-  multiply: `PMULL` on ARM64, `PCLMULQDQ` on x64, and otherwise a plain one from sixteen integer multiplies of
-  masked operands (the high half from the bit-reversed operands), which the tests compare with the instructions and with a schoolbook product. Nothing else needs a hardware
-  instruction.
-- **Untrusted input.** The proof's counts (stream length, phases, queries, tree heights, leaf widths) are bounded
-  before anything is allocated; the transcript refuses a read past the stream; every loop is bounded by the
-  protocol's constants and nothing recurses. A malformed proof gives `false` with a `LeanVmVerifierError`, the same
-  error names as the Rust verifier's; the only exception is `ArgumentException` for a claim list that is not a whole
-  number of 64-byte claims.
+- **Statement.** An aggregate starts with 23 elements of a deferred bytecode point and its claimed value,
+  each 24 bytes, then the VM proof. Each scheme's list of 80-byte claims is sorted and deduplicated
+  in wire order. The guest hashes root, public parameter and message in that order, so only leanSPHINCS
+  needs its two 20-byte key components exchanged after sorting. The public input is Keccak-256 of the IV,
+  both list digests, a zero LeanDA digest and the deferred point and value.
+- **Program.** The compressed stacked bytecode contains 2^23 words. On first use, or during `Prepare`,
+  the verifier checks its encoding and Fiat-Shamir IV and groups values in blocks of 2^14 words.
+  It evaluates the bytecode after WHIR succeeds. An all-zero deferred point reads the first word,
+  while a nonzero point requires a second evaluation.
+- **Fields.** K = GF(2)[x]/(x^64 + x^4 + x^3 + x + 1) and E = K[y]/(y^3 + y + 1).
+  Carry-less multiplication uses PMULL on ARM64, PCLMULQDQ on x64, or a portable integer fallback.
+- **Proof stream.** Tables and memory sizes are bounded before computing the stack layout. Scalars and
+  digests come from the front. WHIR obtains the number and width of Merkle rows from its query schedule,
+  reads distinct rows and missing siblings from the back and checks the reconstructed roots.
+  Verification requires both cursors to meet. Invalid proofs return `false` and an optional rejection
+  reason. A partial claim throws `ArgumentException`.
 
 | File | Rust (`crates/verifier/src`) | Lean (`formal/Statement`, `formal/lean_vm/LeanVM`) |
 |---|---|---|
 | `LeanVmField.cs` | `field.rs` | `Field.lean`, `Parameters/Field.lean` |
 | `LeanVmHash.cs` | `hash.rs`, `merkle.rs` | `Keccak.lean`, `RandomPermutation.lean` |
-| `LeanVmProof.cs` | `wire.rs`, `merkle.rs` | `Wire/Encoding.lean`, `Wire/Unprune.lean` |
-| `LeanVmTranscript.cs` | `transcript.rs`, `lib.rs` (errors) | `Verifier/Transcript.lean`, `LeanVmVerifier.lean` |
+| `LeanVmTranscript.cs` | `transcript.rs`, `merkle.rs`, `lib.rs` (errors) | `Verifier/Transcript.lean`, `LeanVmVerifier.lean` |
 | `LeanVmMultilinear.cs` | `multilinear.rs` | `Verifier/Multilinear.lean` |
 | `LeanVmLayout.cs` | `layout.rs` | `Verifier/Layout.lean` |
 | `LeanVmBus.cs` | `bus.rs` | `Verifier/Bus.lean` |
@@ -278,7 +271,6 @@ readable Lean transcription (`formal/Statement/Verifier`), which the table names
 | `LeanVmWhir.cs` | `whir.rs` | `Verifier/Whir.lean`, `LeanVmVerifier.lean` (parameters) |
 | `LeanVmVerifier.cs` | `lib.rs` (`verify_execution`) | `Verifier/Lib.lean` |
 | `LeanVmBytecode.cs` | `bytecode.rs` | `Verifier/Lib.lean` (`fiatShamirIv`), `LeanIsa.lean` |
-| `LeanVmProgram.cs` | `crates/isa` (`encode`) | `LeanIsa.lean` (`bytecodeWords`) |
 | `LeanVmAggregate.cs` | `crates/aggregation` (`statement.rs`, `verify`) | `LeanVmGuest.lean` (`statementDigest`) |
 
 Not ported: the DA commitments (`da.rs`; EIP-8288 has none), the prover, and the Rust verifier's precomputed
@@ -310,4 +302,4 @@ does not share its code:
 | leanSig | the Poseidon1 vectors of Plonky3 that the specification quotes, and the permutation against plain 64-bit and big-integer versions; the specification's literal vectors for the hash layer; the keys of the specification's test fixtures and the first production key of `leanEthereum/leansig-test-keys`, rebuilt exactly from their seeds; a plain second implementation written from the specification's Python for keys, signatures and the sliding of the prepared interval. There are no published signature vectors: signatures are checked against the second implementation only |
 | Primitives | a plain implementation of each scheme on BouncyCastle's Keccak, one hash at a time: equal keys and signatures, and the measured number of search trials against the computed probability |
 | leanXMSS | the Rust reference implementation (leanVM, `crates/lean_xmss` at commit 324c10bd, the last one with two layers): equal public keys and complete signatures for three vectors that the reference made (the first index, an index in another bottom tree, the last index); a reference written from the specification text alone by someone who did not see the library's code, on BouncyCastle's Keccak: equal public key and complete signature for a fixed vector, equal one-time signatures (including which randomizer the search finds) on both layers, equal tree nodes, and each verifier accepts the other's signatures and rejects the same changed ones |
-| leanVM aggregate | the native verifier of the pinned commit, through the `Ethereum.LeanPq` 0.19.2 bindings: the same verdict on its proofs (a committed node over two leaves, and committed leanSPHINCS leaves at each WHIR log inverse rate from 1 to 4; with the full run also fresh leaves of one and sixteen leanSPHINCS claims, a leaf of both schemes and a node) and on several hundred changed ones: a flipped bit in every section of the encoding (point, stream length and elements spread over the stream, every field of every Merkle phase), truncations, extensions, random changes, and claims left out, added, changed, repeated, reordered or swapped between the lists. The checks no single change reaches first (the WHIR final query and terminal, the bytecode share and value, a zero bus count, the KECCAK output opening, the stream and openings left over or run out, an opening's shape, position and root, a grind) each have a case of their own that expects its exact error, and fails if the check is removed: an element a check reads right away, a changed decoded proof, a program with the pinned IV and other values, or a stub prover. The field against the Rust tests' vectors; the prepared bytecode evaluation against a plain fold; a program changed in one instruction has another IV and the proof does not verify against it |
+| leanVM aggregate | A recursive node over two leaves, leanSPHINCS leaves at each WHIR rate, changed claims, truncation, extension, malformed table sizes and targeted mutations at each verifier stage. Optional comparison against leanVM's C bindings. Field arithmetic and prepared bytecode evaluations checked independently. |

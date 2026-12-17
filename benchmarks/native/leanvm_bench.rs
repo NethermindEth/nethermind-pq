@@ -1,12 +1,12 @@
 //! Writes what the leanVM aggregate verifier of this library is built and tested from, with the Rust leanVM
-//! (github.com/leanEthereum/leanVM) at commit 17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b, protocol version 1, the commit
-//! of the Ethereum.LeanPq 0.19.2 bindings, and times its native verifier. Copy this file as
+//! (github.com/leanEthereum/leanVM) at commit 1dc254984ed1ec6e8256bced8fe210871df777e2, protocol version 11,
+//! and times its native verifier. Copy this file as
 //! crates/lean_vm/examples/pq_leanvm.rs of that commit and run it from the repository root:
 //!
 //!     cargo run --release --locked -p lean_vm --example pq_leanvm -- <folder>
 //!     brotli -q 11 -w 24 -c <folder>/AggregationGuest.bin > src/Nethermind.PQ.Ethereum/LeanVm/AggregationGuest.bin.br
 //!
-//! Into the folder: AggregationGuest.bin, the aggregation program in the compact form LeanVmProgram.cs reads, and the
+//! Into the folder: AggregationGuest.bin, the aggregation program as stacked bytecode, and the
 //! tests' aggregates with their claims (AggregateClaims::to_bytes): LeanVmLeaf, a leaf of three leanSPHINCS claims;
 //! LeanVmRoot, a node over that leaf and a 2-claim leanXMSS leaf; LeanVmLeafRate1, 3 and 4, the first leaf proved
 //! at the other log inverse rates. Proving is deterministic, so the files do not
@@ -14,9 +14,7 @@
 
 use std::time::Instant;
 
-use isa::{DerefMode, Op, OutCells};
 use lean_vm::{AggregateClaims, AggregateProof, OutputClaims, aggregate, lean_sphincs, lean_xmss, setup};
-use verifier::layout::{OP_DEREF, OP_JUMP, OP_KECCAK, OP_MUL, OP_SET, OP_XOR};
 
 /// Repeatable bytes (SplitMix64), as in the other examples: each is copied alone into a leanVM crate, so each keeps a copy.
 struct Stream(u64);
@@ -30,61 +28,13 @@ impl Stream {
         z ^ (z >> 31)
     }
 
-    fn bytes(&mut self) -> [u8; 32] {
-        let mut out = [0; 32];
+    fn bytes<const N: usize>(&mut self) -> [u8; N] {
+        let mut out = [0; N];
         for chunk in out.chunks_exact_mut(8) {
             chunk.copy_from_slice(&self.next().to_le_bytes());
         }
         out
     }
-}
-
-fn varint(out: &mut Vec<u8>, mut value: u64) {
-    while value >= 0x80 {
-        out.push(value as u8 | 0x80);
-        value >>= 7;
-    }
-    out.push(value as u8);
-}
-
-/// The instruction count, then each instruction: a tag byte (the opcode, then its flags from bit 3) and its offsets
-/// and immediates as LEB128 varints, in the order of its bytecode tuple (isa::program's `encode`).
-fn compact(program: &[Op]) -> Vec<u8> {
-    let mut out = Vec::new();
-    varint(&mut out, program.len() as u64);
-    for op in program {
-        let mut put = |opcode: usize, flags: u8, fields: &[u64]| {
-            out.push(opcode as u8 | flags << 3);
-            for &field in fields {
-                varint(&mut out, field);
-            }
-        };
-        match *op {
-            Op::Xor { a, b, c } => put(OP_XOR, 0, &[a.into(), b.into(), c.into()]),
-            Op::Mul { a, b, c } => put(OP_MUL, 0, &[a.into(), b.into(), c.into()]),
-            Op::Jump { oc, od, of } => put(OP_JUMP, 0, &[oc.into(), od.into(), of.into()]),
-            Op::Set { o, k } => put(OP_SET, 0, &[o.into(), k.c0, k.c1]),
-            Op::Deref { o1, o2, o3, mode } => {
-                let flags = match mode {
-                    DerefMode::Cell => 0,
-                    DerefMode::Pc => 1,
-                    DerefMode::Fp => 2,
-                };
-                put(OP_DEREF, flags, &[o1.into(), o2.into(), o3.into()]);
-            }
-            Op::Keccak { m, tail, b8, cap, out: o, in_odd, out_odd, out_cells } => {
-                let cells = match out_cells {
-                    OutCells::One => 0,
-                    OutCells::Two => 1,
-                    OutCells::All => 2,
-                };
-                let flags = u8::from(in_odd) | u8::from(out_odd) << 1 | cells << 2;
-                let offsets = [m[0], m[1], m[2], m[3], tail, b8, cap, o].map(u64::from);
-                put(OP_KECCAK, flags, &offsets);
-            }
-        }
-    }
-    out
 }
 
 fn time(name: &str, rounds: usize, mut f: impl FnMut()) {
@@ -104,7 +54,9 @@ fn main() {
     let folder = std::env::args().nth(1).expect("a folder to write into");
     setup(0);
     let guest = aggregation::unified_guest();
-    std::fs::write(format!("{folder}/AggregationGuest.bin"), compact(&guest.prog)).expect("writing the program");
+    let words = guest.stacked_bytecode();
+    let bytes = words.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>();
+    std::fs::write(format!("{folder}/AggregationGuest.bin"), bytes).expect("writing the program");
 
     let mut stream = Stream(8288);
     let sphincs: Vec<_> = (0..3)
@@ -116,7 +68,8 @@ fn main() {
         .collect();
     let xmss: Vec<_> = (0..2)
         .map(|index| {
-            let (secret, public) = lean_xmss::key_gen(&stream.bytes());
+            let secret = lean_xmss::LeanXmssExpandedSecretKey::pruned(&stream.bytes(), index..=index).unwrap();
+            let public = secret.public_key();
             let message = stream.bytes();
             (public, message, lean_xmss::sign(&secret, &message, index))
         })

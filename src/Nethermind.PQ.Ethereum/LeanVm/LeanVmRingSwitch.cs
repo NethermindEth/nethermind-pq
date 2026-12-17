@@ -75,10 +75,9 @@ internal static class RingSwitch
     }
 
     /// <summary>The 64 claims <c>s[i] = z(i, point)</c> become the one dense claim <c>sum_u W(u) qkeccak(u) = target</c>:
-    /// the target and W. One grind covers the map's challenges and the stacked opening's batching challenge.</summary>
-    public static (E Target, Func<E[], E> Weight) Apply(E[] point, E[] s, Transcript transcript)
+    /// the target and W.</summary>
+    public static (E Target, Func<E[], E> Weight) Apply(E[] point, E[] s, ref Transcript transcript)
     {
-        transcript.GrindCheck(Whir.BatchGrindingBits);
         E[] challenges = transcript.Samples(2 * MapWidth);
         E[] f = challenges[..MapWidth], g = challenges[MapWidth..];
         E[] coefficients = Coefficients(f, g);

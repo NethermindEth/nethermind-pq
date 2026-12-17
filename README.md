@@ -22,7 +22,7 @@ The repository builds two packages:
 | leanXMSS | draft of November 2026: Keccak-256, 2^32 one-time keys in two layers, WOTS+C | 32 B | 2,404 B | `Nethermind.PQ.Ethereum.LeanXmss` |
 | leanSPHINCS | draft of November 2026: Keccak-256, stateless, 2^30 signatures | 32 B | 7,740 B | `Nethermind.PQ.Ethereum.LeanSphincs` |
 | leanSig | lean consensus specification: Poseidon1 over KoalaBear, generalised XMSS, lifetime 2^32 | 52 B | 2,536 B | `Nethermind.PQ.Ethereum.LeanSig` |
-| leanVM aggregate (verification only) | leanVM at commit 17cb5cc6, protocol version 1: a STARK over GF(2^128) with WHIR, that leanXMSS and leanSPHINCS claims had valid signatures | | about 150 to 190 kB | `Nethermind.PQ.Ethereum.LeanVm` |
+| leanVM aggregate (verification only) | leanVM at commit 1dc25498, protocol version 11, a STARK over GF(2^192) with WHIR, that leanXMSS and leanSPHINCS claims had valid signatures | | 153 to 271 kB in the fixtures | `Nethermind.PQ.Ethereum.LeanVm` |
 
 The hash engines are public as well (`Nethermind.PQ.Hashing`): `Keccak`, `KeccakF1600`, `Sha256`, `Sha512`.
 
@@ -66,12 +66,14 @@ bool valid2 = SlhDsa.Verify(set, slhDsa.PublicKey, message, context: [], signatu
 ```csharp
 using Nethermind.PQ.Ethereum.LeanVm;
 
-// A leanVM aggregate: one proof for many claims, each a 32-byte public key then the 32-byte message it signed.
+// A leanVM aggregate: one proof for many claims, each a 40-byte public key then the 40-byte message it signed.
 LeanVmAggregate.Prepare();                                      // optional: loads the aggregation program now
 bool valid = LeanVmAggregate.Verify(proof, leanXmssClaims, leanSphincsClaims);
 ```
 
-EIP-8288 admits only leanSPHINCS signatures, so its callers pass an empty leanXMSS list; aggregates that mix the two schemes are leanVM's general case. The verifier is pinned to leanVM commit `17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b` (protocol version 1), the commit of the `Ethereum.LeanPq` 0.19.2 bindings that Nethermind's native backend uses; the tests compare every verdict with theirs. Claims may come in any order and repeat. A proof of another protocol version, or with a LeanDA blob commitment, does not verify.
+For leanSPHINCS-only aggregates, pass an empty leanXMSS list. The verifier follows [leanVM protocol version 11](https://github.com/leanEthereum/leanVM/tree/1dc254984ed1ec6e8256bced8fe210871df777e2). Each claim uses the public key in leanVM wire order (20-byte root then 20-byte public parameter for leanXMSS, seed then root for leanSPHINCS), followed by the 40-byte message. Claims may come in any order and repeat. Earlier proof formats and LeanDA blob commitments are unsupported.
+
+The leanVM v11 leanXMSS encoding is `root || P`. The standalone [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss) encoding is `P || root`. These revisions also differ in their domain separation and signature encoding. Use the exact public key and message from the leanVM prover for an aggregate claim.
 
 .NET 10 has a type `System.Security.Cryptography.SlhDsa`; a file that imports both namespaces needs an alias for one of them.
 
@@ -182,7 +184,7 @@ The folder `work` is ignored by git: it is a place for side projects that build 
 - **State.** The stateful schemes (leanXMSS, leanSig, XMSS, LMS) are only as safe as the storage of their counter. The key objects refuse to go backwards within a process and nothing more.
 - **Other processors.** The fast paths need AVX-512 (F, BW, DQ, VL). With AVX2 only, the schemes on Keccak and SHA-256 generate keys and sign 2.6 to 3.6 times slower and leanSig 1.5 to 1.7 times slower. They stay ahead of the same references built without AVX-512 (SLH-DSA 1.2 to 1.4 times faster than the SPHINCS+ code, leanXMSS about 1.1 times faster than leanVM), and SLH-DSA is then still about three times faster than OpenSSL (see [performance](docs/performance.md#without-avx-512)). ARM64 runs the plain code. Apart from the leanVM verifier, nothing has been run on ARM64; nothing has been run on a big-endian machine.
 - **All threads.** The numbers for twelve threads were measured on a virtual machine where they change by 15% and more from hour to hour, and where twelve busy threads cost 20 to 29% more processor time than one (see [performance](docs/performance.md#all-threads)).
-- **leanVM.** The verifier follows one commit of a protocol that is still changing, and checks proofs of that commit only. It has no LeanDA blob commitments. Its timings are on ARM64 only (see [performance](docs/performance.md#leanvm-aggregate-verification)); its x64 path (PCLMULQDQ) has not been run; the plain path, which x64 falls back to, has.
+- **leanVM.** This evolving protocol is pinned to one revision. The [benchmarks](docs/performance.md#leanvm-aggregate-verification) compare with the Rust verifier of the same revision.
 - **Not implemented:** leanXMSS as one tree of height 32 (1,556-byte signatures), which its reference adopted on 5 December 2026; the XMSS sets with SHAKE256 or with n = 24, the LMS sets with SHAKE256, SLH-DSA pre-hash in batch form, and the research variants (SPHINCS+C and SPHINCS-alpha as schemes of their own, SHRINCS, Gravity-SPHINCS).
 
 ## Credits and license

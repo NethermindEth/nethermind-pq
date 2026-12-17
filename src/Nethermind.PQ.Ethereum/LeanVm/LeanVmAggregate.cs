@@ -1,18 +1,22 @@
-using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
 
 namespace Nethermind.PQ.Ethereum.LeanVm;
 
 /// <summary>
-/// Verifies leanVM aggregate proofs (leanSTARK): one proof that every listed leanXMSS and leanSPHINCS claim, a
-/// public key and the 32-byte message it signed, had a valid signature. EIP-8288 admits leanSPHINCS claims only: its
-/// callers pass an empty leanXMSS list. Verification only; there is no prover here.
+/// Verifies leanVM aggregate proofs (leanSTARK) of leanXMSS and leanSPHINCS signatures.
+/// For leanSPHINCS-only aggregates pass an empty leanXMSS list.
 /// </summary>
 /// <remarks>
 /// <para>
 /// A port of the verifier of leanVM (github.com/leanEthereum/leanVM, <c>crates/verifier</c> and the verification of
-/// <c>crates/aggregation</c>) at commit 17cb5cc6, protocol version 1, the commit of the <c>Ethereum.LeanPq</c> 0.19.2
-/// bindings. A proof of another protocol version does not verify. The aggregation program the proofs are about ships
-/// with this library and is checked against its pinned Fiat-Shamir IV when first used.
+/// <c>crates/aggregation</c>) at commit 1dc25498, protocol version 11. The bundled aggregation program is checked
+/// against its pinned Fiat-Shamir IV on first use.
+/// </para>
+/// <para>
+/// leanVM v11 encodes leanXMSS keys as <c>root || P</c>. The standalone ethereum/lean-xmss format uses
+/// <c>P || root</c> and different domain separation. Use the prover's original claims.
+/// leanSPHINCS keys are <c>PK.seed || root</c>.
 /// </para>
 /// <para>
 /// The proof is untrusted input: every count is bounded before it is used, and any malformed proof gives
@@ -23,13 +27,13 @@ namespace Nethermind.PQ.Ethereum.LeanVm;
 public static class LeanVmAggregate
 {
     /// <summary>The leanVM protocol version whose proofs this verifies (<c>PROTOCOL_VERSION</c>).</summary>
-    public const uint ProtocolVersion = 1;
+    public const uint ProtocolVersion = 11;
 
-    /// <summary>The size of one claim: a 32-byte public key, then the 32-byte message it signed.</summary>
-    public const int ClaimSize = 64;
+    /// <summary>The size of one claim: a 40-byte public key, then the 40-byte message it signed.</summary>
+    public const int ClaimSize = 80;
 
     /// <summary>The variables of the deferred bytecode claim's point: the log size of the aggregation program's stacked bytecode.</summary>
-    private const int BytecodeVariables = 23;
+    internal const int BytecodeVariables = 23;
 
     /// <summary>
     /// Verifies that <paramref name="proof"/> proves exactly these claims, with no LeanDA blob commitment.
@@ -60,29 +64,34 @@ public static class LeanVmAggregate
     public static void Prepare() => _ = AggregationGuest.Bytecode;
 
     /// <summary>Verifies against the claims as sorted, deduplicated lists and a given program.</summary>
-    internal static LeanVmVerifierError VerifySorted(LeanVmBytecode bytecode, ReadOnlySpan<byte> proof, ReadOnlySpan<byte> xmss, ReadOnlySpan<byte> sphincs)
+    private static LeanVmVerifierError VerifySorted(LeanVmBytecode bytecode, ReadOnlySpan<byte> proof, ReadOnlySpan<byte> xmss, Span<byte> sphincs)
     {
-        // The deferred point: a u64 count, then each element as two little-endian u64 limbs; the VM proof after it.
-        if (proof.Length < 8 || BinaryPrimitives.ReadUInt64LittleEndian(proof) != BytecodeVariables || proof.Length < 8 + 16 * BytecodeVariables)
-            return LeanVmVerifierError.Malformed;
-        E[] point = new E[BytecodeVariables];
-        bool zero = true;
-        for (int i = 0; i < point.Length; i++)
+        const int deferredSize = (BytecodeVariables + 1) * 24;
+        if (proof.Length < deferredSize) return LeanVmVerifierError.Malformed;
+        ReadOnlySpan<E> deferred = MemoryMarshal.Cast<byte, E>(proof[..deferredSize]);
+        Span<byte> preimage = stackalloc byte[128 + deferredSize];
+        bytecode.FiatShamirIv.WriteTo(preimage);
+        LeanVmHash.Hash(xmss).WriteTo(preimage[32..]);
+        // The guest hashes root || P, while leanSPHINCS keys serialize as P || root.
+        for (int i = 0; i < sphincs.Length; i += ClaimSize)
         {
-            ReadOnlySpan<byte> limbs = proof.Slice(8 + 16 * i, 16);
-            point[i] = new E(BinaryPrimitives.ReadUInt64LittleEndian(limbs), BinaryPrimitives.ReadUInt64LittleEndian(limbs[8..]));
-            zero &= point[i].IsZero;
+            Span<byte> seed = sphincs.Slice(i, 20);
+            Span<byte> root = sphincs.Slice(i + 20, 20);
+            seed.CopyTo(preimage[96..]);
+            root.CopyTo(seed);
+            preimage.Slice(96, 20).CopyTo(root);
         }
-        LeanVmProof? vmProof = LeanVmProof.FromBytes(proof[(8 + 16 * BytecodeVariables)..]);
-        if (vmProof is null) return LeanVmVerifierError.Malformed;
+        LeanVmHash.Hash(sphincs).WriteTo(preimage[64..]);
+        preimage[96..128].Clear(); // No LeanDA commitment.
+        proof[..deferredSize].CopyTo(preimage[128..]);
 
         try
         {
-            // A leaf defers the all-zeros point, where the bytecode polynomial is its first value.
-            E value = zero ? new E(bytecode.FirstWord, 0) : bytecode.Evaluate(point);
-            Digest publicInput = StatementDigest(bytecode.FiatShamirIv, xmss, sphincs, point, value);
-            LeanVmVerifier.VerifyExecution(bytecode, publicInput, vmProof);
-            return LeanVmVerifierError.None;
+            LeanVmVerifier.VerifyExecution(bytecode, LeanVmHash.Hash(preimage), proof[deferredSize..]);
+            // Only a valid VM proof can request a second pass over the bytecode.
+            ReadOnlySpan<E> point = deferred[..BytecodeVariables];
+            E value = point.ContainsAnyExcept(E.Zero) ? bytecode.Evaluate(point) : new E(bytecode.FirstWord, 0);
+            return value == deferred[^1] ? LeanVmVerifierError.None : LeanVmVerifierError.BytecodeValue;
         }
         catch (LeanVmRejection rejection)
         {
@@ -90,28 +99,8 @@ public static class LeanVmAggregate
         }
     }
 
-    /// <summary>
-    /// A node's public statement, hashed to the VM's public input (<c>statement.rs</c>; <c>statementDigest</c> of
-    /// <c>formal/Statement/LeanVmGuest.lean</c>): Keccak-256 of the program's IV, the digests of the leanXMSS and the
-    /// leanSPHINCS claim lists, the DA digest (zero: no blobs), then the deferred point's cells and its value.
-    /// </summary>
-    internal static Digest StatementDigest(Digest iv, ReadOnlySpan<byte> xmss, ReadOnlySpan<byte> sphincs, E[] point, E value)
-    {
-        byte[] preimage = new byte[4 * 32 + 16 * (point.Length + 1)];
-        iv.WriteTo(preimage);
-        LeanVmHash.Hash(xmss).WriteTo(preimage.AsSpan(32));
-        LeanVmHash.Hash(sphincs).WriteTo(preimage.AsSpan(64));
-        for (int i = 0; i <= point.Length; i++)
-        {
-            E cell = i < point.Length ? point[i] : value;
-            BinaryPrimitives.WriteUInt64LittleEndian(preimage.AsSpan(128 + 16 * i), cell.C0);
-            BinaryPrimitives.WriteUInt64LittleEndian(preimage.AsSpan(136 + 16 * i), cell.C1);
-        }
-        return LeanVmHash.Hash(preimage);
-    }
-
     /// <summary>The claims strictly sorted by public key then message, as a proof lists them.</summary>
-    internal static byte[] SortedClaims(ReadOnlySpan<byte> claims, string parameter)
+    private static byte[] SortedClaims(ReadOnlySpan<byte> claims, string parameter)
     {
         if (claims.Length % ClaimSize != 0) throw new ArgumentException($"Claims are {ClaimSize} bytes each.", parameter);
         byte[][] list = new byte[claims.Length / ClaimSize][];
@@ -124,37 +113,41 @@ public static class LeanVmAggregate
             if (i > 0 && list[i].AsSpan().SequenceEqual(list[i - 1])) continue;
             list[i].CopyTo(sorted, ClaimSize * count++);
         }
-        return sorted[..(ClaimSize * count)];
+        return count == list.Length ? sorted : sorted[..(ClaimSize * count)];
     }
 }
 
 /// <summary>
 /// The aggregation program every node of an aggregation tree proves (leanVM's <c>guests/lean_ethereum.py</c>, compiled
-/// by <c>unified_guest</c>), embedded in its compact form and prepared on first use.
+/// by <c>unified_guest</c>), embedded as stacked bytecode and prepared on first use.
 /// </summary>
 internal static class AggregationGuest
 {
     internal const string ResourceName = "Nethermind.PQ.Ethereum.LeanVm.AggregationGuest.bin.br";
 
     /// <summary>The program's Fiat-Shamir IV at the pinned commit.</summary>
-    public static readonly Digest ExpectedIv = Digest.FromBytes(Convert.FromHexString("48e6b44638b23e99dd4a5cfc7004980010ca8c642e5f0d2a8901107bbc2dac1b"));
+    public static readonly Digest ExpectedIv = Digest.FromBytes(Convert.FromHexString("4a773ab2eb614bae6919521209687c20ce80485e47c70c7d7f0166c9465fed4c"));
 
     private static readonly Lazy<LeanVmBytecode> Loaded = new(Load, LazyThreadSafetyMode.ExecutionAndPublication);
 
     public static LeanVmBytecode Bytecode => Loaded.Value;
 
-    /// <summary>The program's compact form, decompressed.</summary>
-    internal static byte[] ReadCompact()
+    private static ulong[] ReadWords()
     {
         using Stream stream = typeof(AggregationGuest).Assembly.GetManifestResourceStream(ResourceName)
             ?? throw new InvalidOperationException($"The resource {ResourceName} is missing.");
-        return LeanVmProgram.Decompress(stream);
+        using BrotliStream decoder = new(stream, CompressionMode.Decompress);
+        ulong[] words = new ulong[1 << LeanVmAggregate.BytecodeVariables];
+        decoder.ReadExactly(MemoryMarshal.AsBytes(words.AsSpan()));
+        if (decoder.ReadByte() != -1) throw new InvalidDataException("Oversized aggregation program.");
+        return words;
     }
 
     private static LeanVmBytecode Load()
     {
-        LeanVmBytecode? bytecode = LeanVmProgram.Decode(ReadCompact())?.ToBytecode();
-        if (bytecode is null || bytecode.FiatShamirIv != ExpectedIv || bytecode.Length != 1 << 23)
+        ulong[] words = ReadWords();
+        LeanVmBytecode? bytecode = LeanVmBytecode.Create(words.Length, i => words[i]);
+        if (bytecode is null || bytecode.FiatShamirIv != ExpectedIv)
             throw new InvalidOperationException("The embedded leanVM aggregation program does not match its pinned Fiat-Shamir IV.");
         return bytecode;
     }

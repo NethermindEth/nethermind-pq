@@ -111,7 +111,7 @@ internal sealed class LeanVmBytecode
     {
         LeanVmRejection.Require(point.Length < 64 && (ulong)Length == 1UL << point.Length, LeanVmVerifierError.MultilinearSize);
         int lowCount = Math.Min(point.Length, BlockLog);
-        // 2^14 weights, 256 KiB: rented, as every proof evaluates the program at least once.
+        // 2^14 weights, 384 KiB: rented, as every proof evaluates the program at least once.
         E[] lowWeights = ArrayPool<E>.Shared.Rent(1 << lowCount);
         Multilinear.EqKernel(point[..lowCount], lowWeights);
         E[] highWeights = Multilinear.EqKernel(point[lowCount..]);
@@ -151,12 +151,17 @@ internal sealed class LeanVmBytecode
             bool valid = opcode switch
             {
                 1UL << Layout.OpDeref => (Slot(7), Slot(8)) is (0, 0) or (1, 0) or (0, 1) && ZeroFrom(9),
-                1UL << Layout.OpKeccak => Slot(12) <= 1 && Slot(13) <= 1 && (Slot(14), Slot(15)) is (0, 0) or (1, 0) or (1, 1),
-                1UL << Layout.OpXor or 1UL << Layout.OpMul or 1UL << Layout.OpSet or 1UL << Layout.OpJump => ZeroFrom(7),
+                1UL << Layout.OpKeccak => ValidKeccakFlags(Slot(14)) && ZeroFrom(15),
+                1UL << Layout.OpSet => ZeroFrom(8),
+                1UL << Layout.OpXor or 1UL << Layout.OpMul or 1UL << Layout.OpJump => ZeroFrom(7),
                 _ => false,
             };
             if (!valid) return false;
         }
         return true;
     }
+
+    private static bool ValidKeccakFlags(ulong word) =>
+        word < 1 << 13 && System.Numerics.BitOperations.IsPow2(word >> 3)
+        && ((word & 2) == 0 || (word & 8) != 0) && (word & 5) != 5;
 }
