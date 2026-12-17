@@ -21,6 +21,7 @@ The repository builds two packages:
 | Lamport, WOTS, WOTS+, target-sum WOTS, HORS, FORS, Merkle tree | the textbook constructions, on one tweakable hash (Keccak-256) | | | `Nethermind.PQ.Primitives` |
 | leanXMSS | [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss/tree/627950c605b243fa4abbf5942ec8037e30951586): Keccak-256, one height-32 tree, WOTS+C | 40 B | 2,264 B | `Nethermind.PQ.Ethereum.LeanXmss` |
 | leanSPHINCS | draft of November 2026: Keccak-256, stateless, 2^30 signatures | 32 B | 7,740 B | `Nethermind.PQ.Ethereum.LeanSphincs` |
+| leanSPHINCS (n = 20) | [ethereum/lean-sphincs](https://github.com/ethereum/lean-sphincs) at b8baf1b: Keccak-256 and SHAKE256, stateless, 130,687 or 33,981,680 signing requests per key (two profiles) | 40 B | 6,772 B | `Nethermind.PQ.Ethereum.LeanSphincs` (`LeanSphincsN20`) |
 | leanSig | lean consensus specification: Poseidon1 over KoalaBear, generalised XMSS, lifetime 2^32 | 52 B | 2,536 B | `Nethermind.PQ.Ethereum.LeanSig` |
 
 The hash engines are public as well (`Nethermind.PQ.Hashing`): `Keccak`, `KeccakF1600`, `Sha256`, `Sha512`.
@@ -62,6 +63,13 @@ using LeanSphincsPrivateKey key = LeanSphincsPrivateKey.Generate();
 byte[] signature = new byte[LeanSphincs.SignatureSize];         // 7,740 bytes
 key.Sign(message, signature);
 bool valid = LeanSphincs.Verify(key.PublicKey, message, signature);
+
+// leanSPHINCS of ethereum/lean-sphincs: 40-byte messages; the profile is part of the key.
+using LeanSphincsN20PrivateKey key20 = LeanSphincsN20PrivateKey.Generate(LeanSphincsN20Profile.Standard, maxDegreeOfParallelism: 0);
+byte[] message20 = new byte[LeanSphincsN20.MessageSize];
+byte[] signature20 = new byte[LeanSphincsN20.SignatureSize];    // 6,772 bytes
+key20.Sign(message20, signature20);
+bool valid20 = LeanSphincsN20.Verify(key20.PublicKey, message20, signature20);
 
 // SLH-DSA of FIPS 205: any of the twelve sets, any message length, an optional context.
 SlhDsaParameters set = SlhDsaParameters.Sha2_128f;
