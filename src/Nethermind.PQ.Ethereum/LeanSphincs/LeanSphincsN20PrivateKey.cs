@@ -21,7 +21,7 @@ public sealed class LeanSphincsN20PrivateKey : IDisposable
     private readonly byte[] _prf = new byte[32];
     private readonly byte[] _publicKey = new byte[LeanSphincsN20.PublicKeySize];
     private readonly int _b;
-    private readonly byte[] _kept;
+    private byte[] _kept;
     private readonly byte[] _surrogates;
     private readonly Lock _sync = new();
     private bool _disposed;
@@ -67,45 +67,58 @@ public sealed class LeanSphincsN20PrivateKey : IDisposable
         if (maxDegreeOfParallelism <= 0) maxDegreeOfParallelism = Environment.ProcessorCount;
 
         LeanSphincsN20PrivateKey key = new(profile);
-        int b = key._b;
         seed.CopyTo(key._seed);
-        DeriveKeys(seed, b, key._publicKey.AsSpan(0, N), key._prf);
-        byte[] p = key._publicKey[..N];
+        try
+        {
+            key.BuildTree(maxDegreeOfParallelism);
+            return key;
+        }
+        catch
+        {
+            key.Dispose();
+            throw;
+        }
+    }
+
+    private void BuildTree(int maxDegreeOfParallelism)
+    {
+        int b = _b;
+        DeriveKeys(_seed, b, _publicKey.AsSpan(0, N), _prf);
+        byte[] p = _publicKey[..N];
 
         int groups = (1 << b) / 8;
         if (maxDegreeOfParallelism == 1)
         {
-            for (int group = 0; group < groups; group++) key.TopLeaves(p, group);
+            for (int group = 0; group < groups; group++) TopLeaves(p, group);
         }
         else
         {
-            Parallel.For(0, groups, new ParallelOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism }, group => key.TopLeaves(p, group));
+            Parallel.For(0, groups, new ParallelOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism }, group => TopLeaves(p, group));
         }
-        TreeNodes(p, key._kept, b, 2, 0, Tree, 0, 0);
+        TreeNodes(p, _kept, b, 2, 0, Tree, 0, 0);
 
-        Span<byte> root = key._publicKey.AsSpan(N, N);
-        key._kept.AsSpan(NodeOffset(b, b) * N, N).CopyTo(root);
+        Span<byte> root = _publicKey.AsSpan(N, N);
+        _kept.AsSpan(NodeOffset(b, b) * N, N).CopyTo(root);
         if (b < TopHeight)
         {
-            Secrets(p, seed, 2, 0, Surrogate, 0, 0, key._surrogates);
+            Secrets(p, _seed, 2, 0, Surrogate, 0, 0, _surrogates);
             Span<byte> buffer = stackalloc byte[Prefix + 2 * N];
             p.CopyTo(buffer);
             for (int j = 0; j < TopHeight - b; j++)
             {
                 WriteAddress(buffer[N..], 2, 0, Tree, 0, (uint)(b + j + 1), 0);
                 root.CopyTo(buffer[Prefix..]);
-                key._surrogates.AsSpan(j * N, N).CopyTo(buffer[(Prefix + N)..]);
+                _surrogates.AsSpan(j * N, N).CopyTo(buffer[(Prefix + N)..]);
                 Th(buffer, 2 * N, root);
             }
         }
-        return key;
     }
 
     private void TopLeaves(byte[] p, int group) =>
         WotsLeavesX8(p, _seed, 2, 0, (uint)(8 * group), _kept.AsSpan(8 * group * N, 8 * N));
 
     /// <summary>Signs a 40-byte message (<c>sign</c>); the signature is deterministic.</summary>
-    /// <param name="message">The message, 40 bytes.</param>
+    /// <param name="message">The message, 40 bytes. It may overlap the signature buffer.</param>
     /// <param name="signature">Room for the signature: at least <see cref="LeanSphincsN20.SignatureSize"/> bytes.</param>
     /// <param name="maxDegreeOfParallelism">The number of threads to use; zero or less means all processors. The signature does not depend on it.</param>
     /// <exception cref="ArgumentException">The message is not 40 bytes, or the signature has too little room.</exception>
@@ -134,10 +147,10 @@ public sealed class LeanSphincsN20PrivateKey : IDisposable
             message.CopyTo(input[(32 + N + 2 + ContextSize)..]);
             Keccak.Keccak256(input, hash);
             CryptographicOperations.ZeroMemory(input);
-            Span<byte> r = signature[..N];
-            hash[..N].CopyTo(r);
+            Span<byte> r = hash[..N];
             int[] indices = new int[K];
             if (!Randomizer(r, p, root, message, _b, indices, out uint index)) throw new CryptographicException("No randomizer found in 2^32 attempts.");
+            r.CopyTo(signature);
 
             byte[] seed = _seed, pk = _publicKey[..N];
             int threads = maxDegreeOfParallelism;
@@ -198,6 +211,7 @@ public sealed class LeanSphincsN20PrivateKey : IDisposable
             _disposed = true;
             CryptographicOperations.ZeroMemory(_seed);
             CryptographicOperations.ZeroMemory(_prf);
+            _kept = [];
         }
     }
 }

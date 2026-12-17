@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using Nethermind.PQ.Hashing;
 using static Nethermind.PQ.Ethereum.LeanSphincs.LeanSphincsN20Core;
@@ -145,27 +146,37 @@ internal static class LeanSphincsN20Signer
     internal static void ForsTreeSign(ReadOnlySpan<byte> p, ReadOnlySpan<byte> seed, ulong tree, uint leaf, int c, int s, Span<byte> opening, Span<byte> root)
     {
         uint basePosition = (uint)c << A;
-        byte[] secrets = new byte[(1 << A) * N];
-        byte[] nodes = new byte[((2 << A) - 1) * N];
+        const int secretBytes = (1 << A) * N;
+        const int nodeBytes = ((2 << A) - 1) * N;
         Span<byte> inputs = stackalloc byte[8 * StepInput];
-        Secrets(p, seed, 0, tree, ForsPrf, leaf, basePosition, secrets);
-        for (int k = 0; k < 8; k++) p.CopyTo(inputs[(k * StepInput)..]);
-        for (int j0 = 0; j0 < 1 << A; j0 += 8)
+        byte[] scratch = ArrayPool<byte>.Shared.Rent(secretBytes + nodeBytes);
+        Span<byte> secrets = scratch.AsSpan(0, secretBytes);
+        Span<byte> nodes = scratch.AsSpan(secretBytes, nodeBytes);
+        try
         {
-            for (int k = 0; k < 8; k++)
+            Secrets(p, seed, 0, tree, ForsPrf, leaf, basePosition, secrets);
+            for (int k = 0; k < 8; k++) p.CopyTo(inputs[(k * StepInput)..]);
+            for (int j0 = 0; j0 < 1 << A; j0 += 8)
             {
-                Span<byte> input = inputs.Slice(k * StepInput, StepInput);
-                WriteAddress(input[N..], 0, tree, ForsTree, leaf, 0, basePosition + (uint)(j0 + k));
-                secrets.AsSpan((j0 + k) * N, N).CopyTo(input[Prefix..]);
+                for (int k = 0; k < 8; k++)
+                {
+                    Span<byte> input = inputs.Slice(k * StepInput, StepInput);
+                    WriteAddress(input[N..], 0, tree, ForsTree, leaf, 0, basePosition + (uint)(j0 + k));
+                    secrets.Slice((j0 + k) * N, N).CopyTo(input[Prefix..]);
+                }
+                Keccak.Keccak256X8(inputs, StepInput, nodes.Slice(j0 * N, 8 * N), N);
             }
-            Keccak.Keccak256X8(inputs, StepInput, nodes.AsSpan(j0 * N, 8 * N), N);
+            TreeNodes(p, nodes, A, 0, tree, ForsTree, leaf, basePosition);
+            secrets.Slice(s * N, N).CopyTo(opening);
+            AuthPath(nodes, A, A, (uint)s, opening[N..]);
+            nodes.Slice(NodeOffset(A, A) * N, N).CopyTo(root);
         }
-        TreeNodes(p, nodes, A, 0, tree, ForsTree, leaf, basePosition);
-        secrets.AsSpan(s * N, N).CopyTo(opening);
-        AuthPath(nodes, A, A, (uint)s, opening[N..]);
-        nodes.AsSpan(NodeOffset(A, A) * N, N).CopyTo(root);
-        CryptographicOperations.ZeroMemory(secrets);
-        CryptographicOperations.ZeroMemory(inputs);
+        finally
+        {
+            CryptographicOperations.ZeroMemory(secrets);
+            CryptographicOperations.ZeroMemory(inputs);
+            ArrayPool<byte>.Shared.Return(scratch);
+        }
     }
 
     /// <summary>The FORS key from its K roots, <c>th(P, adrs(0, tree, FORS_ROOTS, leaf), roots)</c>.</summary>
@@ -211,22 +222,30 @@ internal static class LeanSphincsN20Signer
         if (counter < 0) return false;
 
         WriteBigEndian(signature, (ulong)counter, CounterSize);
-        Span<byte> values = signature.Slice(CounterSize, V * N);
-        Secrets(p, seed, layer, tree, WotsPrf, leaf, 0, values);
+        Span<byte> values = stackalloc byte[V * N];
         Span<byte> buffer = stackalloc byte[StepInput];
-        p.CopyTo(buffer);
-        for (int i = 0; i < V; i++)
+        try
         {
-            Span<byte> value = values.Slice(i * N, N);
-            for (int j = 0; j < digits[i]; j++)
+            Secrets(p, seed, layer, tree, WotsPrf, leaf, 0, values);
+            p.CopyTo(buffer);
+            for (int i = 0; i < V; i++)
             {
-                WriteAddress(buffer[N..], layer, tree, Chain, leaf, (uint)i, (uint)j);
-                value.CopyTo(buffer[Prefix..]);
-                Th(buffer, N, value);
+                Span<byte> value = values.Slice(i * N, N);
+                for (int j = 0; j < digits[i]; j++)
+                {
+                    WriteAddress(buffer[N..], layer, tree, Chain, leaf, (uint)i, (uint)j);
+                    value.CopyTo(buffer[Prefix..]);
+                    Th(buffer, N, value);
+                }
             }
+            values.CopyTo(signature[CounterSize..]);
+            return true;
         }
-        CryptographicOperations.ZeroMemory(buffer);
-        return true;
+        finally
+        {
+            CryptographicOperations.ZeroMemory(values);
+            CryptographicOperations.ZeroMemory(buffer);
+        }
     }
 
     /// <summary>Adds one to a big-endian number, modulo 2^(8 length).</summary>

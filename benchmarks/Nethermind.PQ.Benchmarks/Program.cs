@@ -21,7 +21,6 @@ Console.WriteLine($"Keccak states per instruction: {KeccakF1600.VectorWidth}; lo
     ("Xmss", XmssBenchmarks.Run),
     ("SlhDsa", SlhDsaBenchmarks.Run),
     ("LeanXmss", LeanXmssBenchmarks.Run),
-    ("LeanSphincs", LeanSphincsBenchmarks.Run),
     ("LeanSphincsN20", LeanSphincsN20Benchmarks.Run),
     ("LeanSig", LeanSigBenchmarks.Run),
 ];
