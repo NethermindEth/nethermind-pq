@@ -1,7 +1,8 @@
 nethermind-pq (Nethermind.PQ, Nethermind.PQ.Ethereum)
 
 The code is written from the specifications of its schemes: FIPS 180-4
-(SHA-2), FIPS 202 (SHA-3), FIPS 205 (SLH-DSA), NIST SP 800-208, RFC 8391
+(SHA-2), FIPS 202 (SHA-3), FIPS 204 (ML-DSA), FIPS 205 (SLH-DSA),
+NIST SP 800-208, RFC 8391
 (XMSS), RFC 8554 (LMS and HSS), the lean consensus specification of Ethereum
 (https://github.com/leanEthereum/leanSpec) for leanSig, and the leanXMSS and
 leanSPHINCS specification drafts. It is not a port of another implementation.
@@ -16,6 +17,8 @@ Constants taken from other projects:
 
 Test data taken from other projects (tests only, not part of the packages):
 
+- Data/MlDsa44.txt contains the first group of ML-DSA-sigVer-FIPS204 from
+  NIST ACVP-Server, commit c719d09ba78c58c8a2083f0967c23fafb2e088bc.
 - Data/LmsAcvp.json and Data/SlhDsaAcvpSample.json are samples of the NIST
   ACVP-Server vectors (https://github.com/usnistgov/ACVP-Server, commit
   c719d09ba78c58c8a2083f0967c23fafb2e088bc).
