@@ -24,9 +24,11 @@ Console.WriteLine($"{RuntimeInformation.FrameworkDescription}; {RuntimeInformati
     ("Lms", LmsTests.Run),
     ("Xmss", XmssTests.Run),
     ("SlhDsa", SlhDsaTests.Run),
+    ("MlDsa44", MlDsa44Tests.Run),
     ("LeanXmss", LeanXmssTests.Run),
     ("LeanSphincsN20", LeanSphincsN20Tests.Run),
     ("LeanSig", LeanSigTests.Run),
+    ("ProofFrame", ProofFrameTests.Run),
     ("Readme", ReadmeTests.Run),
 ];
 
