@@ -371,9 +371,8 @@ internal sealed class Layout
         Form[] operandForms = new Form[operands.Length];
         for (int i = 0; i < operands.Length; i++) operandForms[i] = Form.Column(operands[i], 0);
         flushes.Bytecode(pc, KeccakCntBc, OpKeccak, operandForms);
-        // The thirteen cells read (four addressed ones, the tail run, b8, the cap run), then the thirteen written, each
-        // holding its lanes in the layout its flag names: a read cell's free lane is the column free, a written one's
-        // zero. Output cell 0 is always written, cell 1 when out_two is 1, and cells 2..13 when out_all is 1.
+        // A state write covers every output cell. Placing 20 bytes normally writes two cells,
+        // with a third cell needed only at byte offset 14.
         Form Address(int cell) => cell switch
         {
             < 4 => Form.Product(fp, oM[cell], 0),
