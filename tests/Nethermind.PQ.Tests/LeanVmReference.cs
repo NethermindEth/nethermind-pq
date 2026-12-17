@@ -45,6 +45,14 @@ internal static partial class LeanVmReference
         }
     }
 
+    internal static bool Accepted(int status) => status switch
+    {
+        0 => true, // LPQ_OK
+        1 => false, // LPQ_ERROR
+        2 => throw new InvalidOperationException("The native leanVM verifier panicked."),
+        _ => throw new InvalidOperationException($"Unknown native leanVM verifier status {status}."),
+    };
+
     public static unsafe bool Verify(ReadOnlySpan<byte> proof, ReadOnlySpan<byte> xmss, ReadOnlySpan<byte> sphincs)
     {
         const int size = LeanVmAggregate.ClaimSize;
@@ -52,7 +60,7 @@ internal static partial class LeanVmReference
         {
             int status = FromBytes(p, (nuint)proof.Length, x, (nuint)(xmss.Length / size),
                 s, (nuint)(sphincs.Length / size), out nint aggregate);
-            if (status != 0) return false;
+            if (!Accepted(status)) return false;
             Destroy(aggregate);
             return true;
         }

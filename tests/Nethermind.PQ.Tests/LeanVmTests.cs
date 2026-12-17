@@ -13,6 +13,11 @@ internal static class LeanVmTests
         (byte[] xmss, byte[] sphincs) = LeanVmReference.ReadClaims(File.ReadAllBytes(Check.DataFile("LeanVmRoot.claims")));
         Check.True(LeanVmAggregate.Verify(proof, xmss, sphincs, out LeanVmVerifierError error), $"the native root aggregate verifies ({error})");
         Check.True(xmss.Length == 2 * LeanVmAggregate.ClaimSize && sphincs.Length == 3 * LeanVmAggregate.ClaimSize, "the fixture's claims");
+        Check.True(LeanVmReference.Accepted(0), "LPQ_OK accepts the proof");
+        Check.True(!LeanVmReference.Accepted(1), "LPQ_ERROR rejects the proof");
+        Check.Throws<InvalidOperationException>(() => LeanVmReference.Accepted(2), "LPQ_PANIC fails the comparison");
+        Check.Throws<InvalidOperationException>(() => LeanVmReference.Accepted(-1), "unknown native status");
+
         bool native = LeanVmReference.Available();
         if (native) Check.True(LeanVmReference.Verify(proof, xmss, sphincs), "native accepts the root");
         else Console.WriteLine("  skipped native comparisons (lean_pq_native unavailable)");

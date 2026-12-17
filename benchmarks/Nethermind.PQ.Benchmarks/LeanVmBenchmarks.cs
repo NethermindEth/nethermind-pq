@@ -21,10 +21,15 @@ internal static class LeanVmBenchmarks
             byte[] proof = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Data", file + ".proof"));
             (byte[] xmss, byte[] sphincs) = LeanVmReference.ReadClaims(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Data", file + ".claims")));
             if (!LeanVmAggregate.Verify(proof, xmss, sphincs)) throw new InvalidOperationException($"{file} does not verify.");
-            Action? rust = native ? () => LeanVmReference.Verify(proof, xmss, sphincs) : null;
+            void VerifyNative()
+            {
+                if (!LeanVmReference.Verify(proof, xmss, sphincs))
+                    throw new InvalidOperationException($"The native leanVM verifier rejected {file}.");
+            }
+
             if (!BenchmarkOptions.Matches(name)) continue;
             double managed = Bench.Time(() => LeanVmAggregate.Verify(proof, xmss, sphincs));
-            double other = Bench.Time(rust);
+            double other = Bench.Time(native ? VerifyNative : null);
             long start = GC.GetAllocatedBytesForCurrentThread();
             LeanVmAggregate.Verify(proof, xmss, sphincs);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
