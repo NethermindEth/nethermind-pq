@@ -5,8 +5,10 @@ ethereum/lean-sphincs at d06a1ad, one `name = hex` line each.
     python3 scripts/extract-lean-sphincs-vectors.py <lean-sphincs checkout> <zero-seed vector file>
 
 The second file holds two lines, the public key and the signature of `evm/sphincs.py` for the seed 0^32,
-the standard profile and the message 00 01 ... 27 (the `__main__` of that file); they become `zeroPublicKey` and
-`zeroSignature`."""
+the standard profile and the message 00 01 ... 27. Generate it from the upstream evm directory.
+
+    python3 -c "import sphincs as s; pk, sk = s.keygen(bytes(32), s.STANDARD); print(pk.hex()); print(s.sign(sk, bytes(range(s.MSG_LEN))).hex())" > zero.txt
+"""
 
 import os
 import re
@@ -24,7 +26,11 @@ surrogates = re.search(r'def surrogates : List Bytes := \[(.*?)\]', source, re.S
 out.append(("surrogates", "".join(re.findall(r'"([0-9a-f]*)"', surrogates))))
 for name, value in re.findall(r'#guard run \(wotsPk P seed 2 0 (\d+)\) = hex "([0-9a-f]*)"', source):
     out.append((f"wotsPk{name}", value))
-pk, sig = open(sys.argv[2], encoding="ascii").read().split()
+with open(sys.argv[2], encoding="ascii") as f:
+    fields = f.read().split()
+if len(fields) != 2:
+    sys.exit("Provide both the zero-seed public key and signature.")
+pk, sig = fields
 if not re.fullmatch(r"[0-9a-fA-F]{80}", pk) or not re.fullmatch(r"[0-9a-fA-F]{13544}", sig):
     sys.exit("Expected a 40-byte public key and 6,772-byte signature in hex.")
 out += [("zeroPublicKey", pk), ("zeroSignature", sig)]

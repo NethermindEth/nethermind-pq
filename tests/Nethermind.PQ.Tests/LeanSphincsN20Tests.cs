@@ -121,9 +121,12 @@ internal static class LeanSphincsN20Tests
         Check.True(LeanSphincsN20.Verify(key.PublicKey, Message, signature), "the signature verifies");
 
         byte[] overlapping = new byte[LeanSphincsN20.SignatureSize];
-        Message.CopyTo(overlapping, 0);
-        key.Sign(overlapping.AsSpan(0, Message.Length), overlapping);
-        Check.Equal(signature, overlapping, "the message may overlap the signature");
+        foreach (int offset in new[] { 0, N - 1, N })
+        {
+            Message.CopyTo(overlapping, offset);
+            key.Sign(overlapping.AsSpan(offset, Message.Length), overlapping);
+            Check.Equal(signature, overlapping, $"message at offset {offset} in the signature buffer");
+        }
 
         Check.True(LeanSphincsN20.Verify(Vector("highPublicKey"), Message, Vector("highSignature")), "top leaf 2^20 - 1 verifies");
         Check.True(LeanSphincsN20.Verify(Vector("counterPublicKey"), Vector("counterMessage"), Vector("counterSignature")), "WOTS counter fedcc9c1 verifies");
