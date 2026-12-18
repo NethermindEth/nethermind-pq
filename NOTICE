@@ -5,8 +5,42 @@ The code is written from the specifications of its schemes: FIPS 180-4
 NIST SP 800-208, RFC 8391
 (XMSS), RFC 8554 (LMS and HSS), the lean consensus specification of Ethereum
 (https://github.com/leanEthereum/leanSpec) for leanSig, and the leanXMSS and
-leanSPHINCS specification drafts. It is not a port of another implementation.
-It is distributed under the MIT License. See LICENSE.
+leanSPHINCS specification drafts. It is not a port of another implementation,
+except for the leanVM aggregate verifier below. It is distributed under the MIT
+License. See LICENSE.
+
+Ported code:
+
+- src/Nethermind.PQ.Ethereum/LeanVm is a port of the verifier of leanVM
+  (https://github.com/leanEthereum/leanVM, crates/verifier and the verification
+  of crates/aggregation, commit 029b584a0d74aa62dd1868b7aabda2a5ed406f16),
+  dual-licensed under MIT or Apache-2.0 and used here under the MIT License:
+
+    Copyright (c) 2026 leanEthereum
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the
+    "Software"), to deal in the Software without restriction, including
+    without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to permit
+    persons to whom the Software is furnished to do so, subject to the
+    following conditions:
+
+    The above copyright notice and this permission notice shall be included
+    in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+    OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
+    NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+    DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+    OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+    USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+- src/Nethermind.PQ.Ethereum/LeanVm/AggregationGuest.bin.br is the
+  aggregation program of the same commit (guests/lean_ethereum.py, compiled
+  by aggregation::unified_guest), as Brotli-compressed stacked bytecode from
+  benchmarks/native/leanvm_bench.rs.
 
 Constants taken from other projects:
 
@@ -44,9 +78,14 @@ Test data taken from other projects (tests only, not part of the packages):
   in https://github.com/ethereum/lean-sphincs, MIT or Apache-2.0, commit
   d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f. The script
   scripts/extract-lean-sphincs-vectors.py assembles the fixture.
+- Data/LeanVm*.proof and Data/LeanVm*.claims are aggregate proofs and their
+  claims that leanVM at commit 029b584a0d74aa62dd1868b7aabda2a5ed406f16
+  produced, written by benchmarks/native/leanvm_bench.rs.
 
 The tests and benchmarks use BouncyCastle.Cryptography from NuGet and, when
-it is present on the machine, the libcrypto of OpenSSL.
+it is present on the machine, the libcrypto of OpenSSL. For differential tests
+and benchmarks, lean_pq_native can be built from leanVM's bindings/native
+at the same revision as the aggregate proofs.
 
 Two optional scripts download and build other implementations to measure
 this code against. scripts/build-native-baselines.ps1: the SPHINCS+
@@ -60,5 +99,5 @@ are in benchmarks/native. Both scripts use the w64devkit compiler
 (https://github.com/skeeto/w64devkit); the second also uses a Rust toolchain
 when one is installed.
 
-None of these is part of the two packages, and no code of
-theirs is in this repository.
+None of these is part of the two packages, and apart from the leanVM code
+listed above, no code of theirs is in this repository.

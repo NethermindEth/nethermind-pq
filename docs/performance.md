@@ -164,6 +164,23 @@ The production parameters of the lean specification (lifetime 2^32, 46 chains of
 
 Signing is the mean over 64 random messages here and over 256 there; the messages are not the same ones, the number of attempts is the same on average. A signature is nearly all search for the randomness: this library tries sixteen values at a time and rejects most of them from the digit sum before it extracts a digit. Key generation on all threads is compared in [all threads](#all-threads), where both programs were run alternately.
 
+## leanVM aggregate verification
+
+The protocol 13 fixtures were measured on 18 December 2026 on Windows x64, Ryzen 9 9950X3D, using
+`--group LeanVm --no-native` with `NETHERMIND_PQ_BENCH_PROCESSOR=8` and `DOTNET_TieredCompilation=0`.
+The table shows the fastest of 21 warm rounds for each committed aggregate. One-time loading and
+validation of the aggregation program allocated another 93,682,424 bytes on .NET 11.
+
+| Aggregate | Proof size | .NET 11.0.1 | .NET 10.0.16 | Allocated (.NET 11) |
+|---|---:|---:|---:|---:|
+| Leaf, 3 leanSPHINCS claims | 197,464 B | 3.78 ms | 3.77 ms | 1,129,312 B |
+| Node over that leaf and a 2-claim leanXMSS leaf | 218,104 B | 6.41 ms | 6.47 ms | 1,187,944 B |
+
+In a separate Linux x64 container on the same host, .NET 11.0.0 took 4.27 ms and 7.11 ms.
+The Rust C bindings built in release mode with `LEANVM_TIER=base` at run time took 11.44 ms
+and 14.33 ms. A leaf defers the all-zero bytecode point and reads its first word. A recursive
+node evaluates the bytecode a second time at the deferred point.
+
 ## LMS and HSS (RFC 8554)
 
 Key generation in milliseconds, signing and verification in microseconds; one thread except the last column.
@@ -284,5 +301,6 @@ Two scripts download, build and run them. They write only inside the repository,
 - **LMS and HSS**: `cisco/hash-sigs` at `77688282cbfc0070f5355efeae8d2ea2f57b9168`, its build for one thread, SHA-256 from the `libcrypto` of OpenSSL 3.5.7. Timing program: `benchmarks/native/lms_bench.c`.
 - **XMSS**: `XMSS/xmss-reference` at `171ccbd26f098542a67eb5d2b128281c80bd71a6`, `xmss_core_fast.c`, SHA-256 from the same `libcrypto`. Timing program: `benchmarks/native/xmss_bench.c`.
 - **leanSig**: `leanEthereum/leanSig` at `c08a3bae74b0d85379cab72dcbefa4091546ecbb`, the instantiation `SIGAbortingTargetSumLifetime32Dim46Base8`. Timing program: `benchmarks/native/leansig_bench.rs`; one thread is `RAYON_NUM_THREADS=1`.
+- **leanVM aggregates** use `leanEthereum/leanVM` at `029b584a0d74aa62dd1868b7aabda2a5ed406f16`. Build the optional C bindings in its `bindings` directory with `cargo build --release --locked -p lean-pq-native`. Place the resulting shared library beside the test or benchmark executable to enable comparisons. The bindings require AVX2 and PCLMULQDQ on x64 and AES/PMULL on Windows Arm64. If a required feature is unavailable, the managed benchmark runs alone unless `--require-native` is set. Only malformed aggregates and rejected claims count as negative results. Other native errors stop the comparison. The generator and reproduction steps are in `benchmarks/native/leanvm_bench.rs`.
 
 What the scripts printed is in `artifacts/native-references.txt` and `artifacts/native-references-x86-64-v3.txt` (the folder is not in git).
