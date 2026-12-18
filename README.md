@@ -49,9 +49,10 @@ bool[] results = new bool[count];
 LeanXmss.VerifyBatch(publicKeys, xmssMessage, signatures, results);
 ```
 
-A stateful key must never sign two messages with one index. Keep the seed and original range together.
-Persist the next unused index before releasing a signature. Restore with
-`FromSeed(seed, firstIndex, lastIndex, firstUnusedIndex)`. A new range derives a different key.
+Use a fresh, independent random seed for each key, including when you need a larger range.
+Never sign two messages with one index. Persist the next unused index before releasing a signature.
+Reuse a seed only to restore the same key with the original range and the saved index via
+`FromSeed(seed, firstIndex, lastIndex, firstUnusedIndex)`.
 The example uses a small range for testing. The full range `0..uint.MaxValue` hashes all 2^32 leaves.
 See [leanXMSS](docs/design.md#leanxmss) for the draft encoding and pruning rules.
 
