@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "assembly": "../../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll",
+  "proofRoot": ".",
+  "interface": [
+    {
+      "module": "NethermindPQ.Hashing.Keccak",
+      "source": "NethermindPQ/Hashing/Keccak.lean"
+    },
+    {
+      "module": "NethermindPQ.Hashing.Contracts",
+      "source": "NethermindPQ/Hashing/Contracts.lean"
+    }
+  ],
+  "exports": [
+    {
+      "method": "Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)",
+      "contract": "Nethermind.PQ.Hashing.keccak256Contract",
+      "profiles": [
+        {
+          "profile": "scalar"
+        }
+      ],
+      "assumption": "Keccak256 computes Keccak-256 as Keccak.keccak256 does; it is tested against known answers, not proved."
+    }
+  ]
+}
