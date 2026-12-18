@@ -7,7 +7,7 @@ namespace Nethermind.PQ.Ethereum.LeanXmss;
 /// <remarks>
 /// <para>The full tree spans 0 through <see cref="uint.MaxValue"/>. Generating it hashes all 2^32 one-time keys.
 /// A smaller range uses the reference signer's pruned tree. Both limits enter key derivation and must be saved
-/// with the seed. Different ranges give different public keys.</para>
+/// with the seed. Use a fresh, independent seed for every new key, even when extending a range.</para>
 /// <para>Never sign two messages at one index. Persist the next unused index before releasing a signature and
 /// restore it when importing the seed. The in-memory check alone cannot protect against restarts or other signers.</para>
 /// </remarks>
@@ -71,7 +71,7 @@ public sealed class LeanXmssPrivateKey : IDisposable
     }
 
     /// <summary>Derives a key from a 32-byte seed and its inclusive leaf range.</summary>
-    /// <param name="seed">The secret seed.</param>
+    /// <param name="seed">A fresh uniformly random seed, or the original seed when restoring this key.</param>
     /// <param name="firstIndex">First leaf of this key, unchanged across restores.</param>
     /// <param name="lastIndex">Last leaf of this key, unchanged across restores.</param>
     /// <param name="firstUnusedIndex">Lowest index still available. Omit only for a new key.</param>

@@ -82,34 +82,46 @@ internal static class LeanXmssTests
     // sign(keygen_range(bytes(range(32)), first, last)[1], index, bytes(range(40))).
     private static void KnownAnswers()
     {
-        CheckRange(0, 0, "821bbca4ed0efd18550461bc185a7b25b16d941d62f80c42a05a07d2486d5a4dee5161cb68981f8b",
+        CheckRange(Seed, Message, 0, 0, "821bbca4ed0efd18550461bc185a7b25b16d941d62f80c42a05a07d2486d5a4dee5161cb68981f8b",
             (0, "7de333bccc685cc15d6cc37dd7f310f261436d6358830f6c9e73ec265161aafc"));
-        CheckRange(2046, 3074, "f910cacc04bb54dc79411446248a533b332b378442461c138ba086d6ad8cd667e8e92801773e0f0d",
+        CheckRange(Seed, Message, 2046, 3074, "f910cacc04bb54dc79411446248a533b332b378442461c138ba086d6ad8cd667e8e92801773e0f0d",
             (2046, "d5e394e17185e68cae7ad8ed3f54e6142aa45e07bf86e27e384a9a0b2c961479"),
             (2249, "4b585900e7cf0081f25b724bb58138e4805209e94bc77f27f3350174bf77a931"),
             (3074, "001bbfb4718d4c4beb35de8f358b4bad88cc075f716b7d9834a81aca2f0ade3b"));
-        CheckRange(0xfffffff1, uint.MaxValue, "8d3f3ce747082f874104f4980e6b55673a1f8bbd931d52545b948e0762f1d96aba7bf82f9fffd669",
+        CheckRange(Seed, Message, 0xfffffff1, uint.MaxValue, "8d3f3ce747082f874104f4980e6b55673a1f8bbd931d52545b948e0762f1d96aba7bf82f9fffd669",
             (uint.MaxValue, "43a58edc5bf6e6a01c36da9025f2985873ba6377562a41d082b5292549f4c6a3"));
-        CheckRange(0xa5c37e19, 0xa5c37e19, "44b829fb7a4063249c4f83a3649f5c179cb741377b145a71641bc8ecd819a3e55ba9bd42635884bd",
+        CheckRange(Seed, Message, 0xa5c37e19, 0xa5c37e19, "44b829fb7a4063249c4f83a3649f5c179cb741377b145a71641bc8ecd819a3e55ba9bd42635884bd",
             (0xa5c37e19, "8514122376baf8e2ec664b84bdb5e980d2c148d8f649a639af6113a5975f1563"));
+
+        // ethereum/lean-xmss a9649307, formal/Tests/Spec.lean. Only test vectors reuse a seed across prunings.
+        byte[] seed = Enumerable.Range(0x80, 32).Select(i => (byte)i).ToArray();
+        CheckRange(seed, [], 0, 0, "255db9e33e72e8089cb82d9296dda482e3f1b9f0871addc4c96f3ef8181d5d73ebcb99af86277dd3");
+        CheckRange(seed, [], 0, 1, "4ab7f8a8d1618a9c21d8cb9e10e5c2bb57d271c258c2ba91516bda6bc9329884730ec3efd8810670");
+        CheckRange(seed, Check.FromHex("2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243440002c260"),
+            0, 3, "4c1a7c5edb74460dfbabe25dc4b0c846959f05a0bc30d92237a971a89e6baeaa0cb07caaa0e1d23d",
+            (3, "26679882ca669c586cc2a51c9bff96d53948c892075ee8ec8e12452dbdd87fcb"));
+        CheckRange(seed, Enumerable.Range(0x21, 40).Select(i => (byte)i).ToArray(),
+            0, 1023, "249b3f5c33cb7304617e77b817102e1ce1ee13220e61665e8237e574498b7d1612dcaaa81ca3b79e",
+            (235, "74eb7b2f9246acb2a931bf9ed8e2e261b8d3dddc2bdd94cae2cb0c19038d0027"));
     }
 
-    private static void CheckRange(uint first, uint last, string expected, params (uint Index, string Hash)[] cases)
+    private static void CheckRange(ReadOnlySpan<byte> seed, ReadOnlySpan<byte> message, uint first, uint last,
+        string expected, params (uint Index, string Hash)[] cases)
     {
         foreach (int threads in new[] { 1, 0 })
         {
-            using LeanXmssPrivateKey key = LeanXmssPrivateKey.FromSeed(Seed, first, last, maxDegreeOfParallelism: threads);
+            using LeanXmssPrivateKey key = LeanXmssPrivateKey.FromSeed(seed, first, last, maxDegreeOfParallelism: threads);
             Check.Equal(Check.FromHex(expected), key.PublicKey, "public key");
             foreach ((uint index, string hash) in cases)
             {
                 byte[] signature = new byte[LeanXmss.SignatureSize + 1];
                 signature[^1] = 73;
-                Message.CopyTo(signature, 2);
-                key.Sign(index, signature.AsSpan(2, Message.Length), signature);
+                message.CopyTo(signature.AsSpan(2));
+                key.Sign(index, signature.AsSpan(2, message.Length), signature);
                 Check.Equal((byte)73, signature[^1]);
                 Check.Equal(hash, Convert.ToHexStringLower(SHA256.HashData(signature.AsSpan(0, LeanXmss.SignatureSize))));
                 Check.Equal(index, BinaryPrimitives.ReadUInt32BigEndian(signature));
-                Check.True(LeanXmss.Verify(key.PublicKey, Message, signature.AsSpan(0, LeanXmss.SignatureSize)));
+                Check.True(LeanXmss.Verify(key.PublicKey, message, signature.AsSpan(0, LeanXmss.SignatureSize)));
             }
         }
     }
