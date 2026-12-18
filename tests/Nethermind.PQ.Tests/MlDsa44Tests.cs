@@ -1,3 +1,4 @@
+using System.Text;
 using Nethermind.PQ.MlDsa;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
@@ -7,7 +8,9 @@ internal static class MlDsa44Tests
     internal static void Run()
     {
         // NIST ACVP-Server c719d09, gen-val/json-files/ML-DSA-sigVer-FIPS204, external pure, tgId 1.
-        string[] lines = File.ReadAllLines(Check.DataFile("MlDsa44.txt"));
+        byte[] vectors = Check.ReadVerifiedData("MlDsa44.txt",
+            "c0403c826b8a8f9f198fef02e5abecb145046305bacae430d09c56581c90e233");
+        string[] lines = Encoding.ASCII.GetString(vectors).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Check.Equal(15, lines.Length);
         int id = 0;
         foreach (string line in lines)
