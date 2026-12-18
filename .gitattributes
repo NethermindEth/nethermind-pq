@@ -1,4 +1,5 @@
 * text=auto
+verification/interface/**/*.lean text eol=lf
 *.sh text eol=lf
 # Test vectors of other projects stay byte for byte as published: the tests compare their SHA-256.
 tests/Nethermind.PQ.Tests/Data/EthLib/** text eol=lf
