@@ -5,6 +5,9 @@ using Nethermind.PQ.Ethereum.LeanXmss;
 
 internal static class LeanVmTests
 {
+    private const int DeferredBytes = (23 + 1) * 24;
+    private const int RateOffset = DeferredBytes + (1 + Layout.TableCount) * 24;
+
     internal static void Run()
     {
         Field();
@@ -45,13 +48,14 @@ internal static class LeanVmTests
         else Console.WriteLine("  skipped native comparisons (lean_pq_native unavailable)");
         Rejections(proof, xmss, sphincs, native);
         // A leaf at each log inverse rate, each its own query schedule; the bindings prove at rate 2 only.
-        (string Name, byte[] Proof, byte[] Xmss, byte[] Sphincs)[] leaves = [.. new[] { "LeanVmLeafRate1", "LeanVmLeaf", "LeanVmLeafRate3", "LeanVmLeafRate4" }.Select(name =>
+        for (int rate = 1; rate <= 4; rate++)
         {
+            string name = rate == 2 ? "LeanVmLeaf" : $"LeanVmLeafRate{rate}";
             (byte[] leafXmss, byte[] leafSphincs) = LeanVmReference.ReadClaims(File.ReadAllBytes(Check.DataFile(name + ".claims")));
-            return (name, File.ReadAllBytes(Check.DataFile(name + ".proof")), leafXmss, leafSphincs);
-        })];
-        foreach ((string name, byte[] leaf, byte[] leafXmss, byte[] leafSphincs) in leaves)
-        {
+            byte[] leaf = File.ReadAllBytes(Check.DataFile(name + ".proof"));
+            Check.Equal((ulong)rate, BinaryPrimitives.ReadUInt64LittleEndian(leaf.AsSpan(RateOffset)), $"{name} log inverse rate");
+            Check.Equal(0, leafXmss.Length, $"{name} has no leanXMSS claims");
+            Check.Equal(sphincs.AsSpan(), leafSphincs, $"{name} leanSPHINCS claims");
             Check.True(LeanVmAggregate.Verify(leaf, leafXmss, leafSphincs, out error), $"{name} verifies ({error})");
             if (native) Check.True(LeanVmReference.Verify(leaf, leafXmss, leafSphincs), $"native accepts {name}");
             Check.True(!LeanVmAggregate.Verify(leaf, leafXmss, leafSphincs[..^LeanVmAggregate.ClaimSize]), $"{name} is no proof of fewer claims");
@@ -76,7 +80,6 @@ internal static class LeanVmTests
     private static void Rejections(byte[] proof, byte[] xmss, byte[] sphincs, bool native)
     {
         const int size = LeanVmAggregate.ClaimSize;
-        const int deferred = (23 + 1) * 24;
         void Reject(ReadOnlySpan<byte> data, ReadOnlySpan<byte> x, ReadOnlySpan<byte> s)
         {
             Check.True(!LeanVmAggregate.Verify(data, x, s, out LeanVmVerifierError error) && error != LeanVmVerifierError.None, "reject a changed aggregate");
@@ -107,11 +110,11 @@ internal static class LeanVmTests
         Check.True(LeanVmAggregate.Verify(proof, xs, ss), "claims may be reordered and repeated");
         if (native) Check.True(LeanVmReference.Verify(proof, xs, ss), "native accepts repeated claims");
 
-        foreach (int length in new[] { 0, 8, deferred - 1, deferred, deferred + 23, proof.Length / 2, proof.Length - 1 })
+        foreach (int length in new[] { 0, 8, DeferredBytes - 1, DeferredBytes, DeferredBytes + 23, proof.Length / 2, proof.Length - 1 })
             Reject(proof.AsSpan(0, length), xmss, sphincs);
         Reject([.. proof, 0], xmss, sphincs);
         // Point, deferred value, each limb of an announcement, commitment, sumchecks, and the back of the Merkle stream.
-        foreach (int i in new[] { 0, 23 * 24, deferred, deferred + 8, deferred + 16, deferred + 8 * 24, 1024, 8192, proof.Length / 2, proof.Length - 1 })
+        foreach (int i in new[] { 0, 23 * 24, DeferredBytes, DeferredBytes + 8, DeferredBytes + 16, DeferredBytes + 8 * 24, 1024, 8192, proof.Length / 2, proof.Length - 1 })
         {
             proof[i] ^= 1;
             Reject(proof, xmss, sphincs);
@@ -123,8 +126,8 @@ internal static class LeanVmTests
         const int streamEnd = 54808;
         (int Offset, LeanVmVerifierError Error)[] checks =
         [
-            (deferred + 8, LeanVmVerifierError.AnnouncedHighLimb),
-            (deferred + 16, LeanVmVerifierError.AnnouncedHighLimb),
+            (DeferredBytes + 8, LeanVmVerifierError.AnnouncedHighLimb),
+            (DeferredBytes + 16, LeanVmVerifierError.AnnouncedHighLimb),
             (824, LeanVmVerifierError.GkrLayer),
             (14936, LeanVmVerifierError.BytecodeShare),
             (21080 - 24, LeanVmVerifierError.TableSumcheckTerminal),
@@ -147,12 +150,12 @@ internal static class LeanVmTests
         Check.True(!LeanVmAggregate.Verify(extended, xmss, sphincs, out LeanVmVerifierError leftover)
             && leftover == LeanVmVerifierError.StreamNotConsumed, "unused byte where the two cursors meet");
 
-        byte[] malformed = new byte[deferred + 8 * 24];
-        BinaryPrimitives.WriteUInt64LittleEndian(malformed.AsSpan(deferred), 1);
-        BinaryPrimitives.WriteUInt64LittleEndian(malformed.AsSpan(deferred + 7 * 24), 2);
+        byte[] malformed = new byte[DeferredBytes + 8 * 24];
+        BinaryPrimitives.WriteUInt64LittleEndian(malformed.AsSpan(DeferredBytes), 1);
+        BinaryPrimitives.WriteUInt64LittleEndian(malformed.AsSpan(RateOffset), 2);
         foreach (int column in Enumerable.Range(0, 7))
         {
-            Span<byte> word = malformed.AsSpan(deferred + column * 24, 8);
+            Span<byte> word = malformed.AsSpan(DeferredBytes + column * 24, 8);
             word.Fill(0xff);
             Check.True(!LeanVmAggregate.Verify(malformed, xmss, sphincs, out LeanVmVerifierError error)
                 && error == LeanVmVerifierError.AnnouncedTableSizes, "unbounded table size");
