@@ -22,6 +22,9 @@ Test data taken from other projects (tests only, not part of the packages):
 - Data/LmsAcvp.json and Data/SlhDsaAcvpSample.json are samples of the NIST
   ACVP-Server vectors (https://github.com/usnistgov/ACVP-Server, commit
   c719d09ba78c58c8a2083f0967c23fafb2e088bc).
+- Data/SlhProofs.json contains the SLH-DSA proof vectors from ethereum/EIPs,
+  assets/eip-8562/verifier-vectors.json at commit
+  ea99442667b658338af46ef95037f893c0723430 (CC0-1.0).
 - Data/XmssKat.json is taken from
   https://github.com/post-quantum-cryptography/KAT, directory XMSS, commit
   f238e347b1323344208eb316df9993c923334817.
