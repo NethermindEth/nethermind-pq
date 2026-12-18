@@ -23,7 +23,7 @@ The repository builds two packages:
 | leanXMSS | [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss/tree/627950c605b243fa4abbf5942ec8037e30951586): Keccak-256, one height-32 tree, WOTS+C | 40 B | 2,264 B | `Nethermind.PQ.Ethereum.LeanXmss` |
 | leanSPHINCS (n = 20) | [ethereum/lean-sphincs](https://github.com/ethereum/lean-sphincs/tree/b8baf1bfaf5037632236cad4cb3479dfc36985fb) at b8baf1b, Keccak-256 and SHAKE256, stateless, 130,687 or 33,981,680 signing requests per key (two profiles) | 40 B | 6,772 B | `Nethermind.PQ.Ethereum.LeanSphincs` (`LeanSphincsN20`) |
 | leanSig | lean consensus specification: Poseidon1 over KoalaBear, generalised XMSS, lifetime 2^32 | 52 B | 2,536 B | `Nethermind.PQ.Ethereum.LeanSig` |
-| leanVM aggregate (verification only) | leanVM at commit 1dc25498, protocol version 11, a STARK over GF(2^192) with WHIR, that leanXMSS and leanSPHINCS claims had valid signatures | | 153 to 271 kB in the fixtures | `Nethermind.PQ.Ethereum.LeanVm` |
+| leanVM aggregate (verification only) | leanVM at commit 029b584a, protocol version 13, a STARK over GF(2^192) with WHIR, that leanXMSS and leanSPHINCS claims had valid signatures | | 153 to 271 kB in the fixtures | `Nethermind.PQ.Ethereum.LeanVm` |
 
 The hash engines are public as well (`Nethermind.PQ.Hashing`): `Keccak`, `KeccakF1600`, `Sha256`, `Sha512`.
 
@@ -86,10 +86,7 @@ LeanVmAggregate.Prepare();                                      // optional: loa
 bool valid = LeanVmAggregate.Verify(proof, leanXmssClaims, leanSphincsClaims);
 ```
 
-For leanSPHINCS-only aggregates, pass an empty leanXMSS list. The verifier follows [leanVM protocol version 11](https://github.com/leanEthereum/leanVM/tree/1dc254984ed1ec6e8256bced8fe210871df777e2). Each claim uses the public key in leanVM wire order (20-byte root then 20-byte public parameter for leanXMSS, seed then root for leanSPHINCS), followed by the 40-byte message. Claims may come in any order and repeat. Earlier proof formats and LeanDA blob commitments are unsupported.
-
-The leanVM v11 leanXMSS encoding is `root || P`. The standalone [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss) encoding is `P || root`. These revisions also differ in their domain separation and signature encoding. Use the exact public key and message from the leanVM prover for an aggregate claim.
-This verifier covers aggregate signature proofs only. LeanDA data availability proofs are outside its scope.
+For leanSPHINCS-only aggregates, pass an empty leanXMSS list. The verifier follows [leanVM protocol version 13](https://github.com/leanEthereum/leanVM/tree/029b584a0d74aa62dd1868b7aabda2a5ed406f16). Each claim is the same 40-byte public key used for standalone verification (20-byte public parameter followed by 20-byte root), then the 40-byte message. Claims may come in any order and repeat. Earlier proof formats and LeanDA blob commitments are unsupported.
 
 .NET 10 has a type `System.Security.Cryptography.SlhDsa`; a file that imports both namespaces needs an alias for one of them.
 

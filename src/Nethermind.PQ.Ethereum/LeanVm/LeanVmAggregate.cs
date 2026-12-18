@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Nethermind.PQ.Ethereum.LeanVm;
@@ -10,13 +12,11 @@ namespace Nethermind.PQ.Ethereum.LeanVm;
 /// <remarks>
 /// <para>
 /// A port of the verifier of leanVM (github.com/leanEthereum/leanVM, <c>crates/verifier</c> and the verification of
-/// <c>crates/aggregation</c>) at commit 1dc25498, protocol version 11. The bundled aggregation program is checked
+/// <c>crates/aggregation</c>) at commit 029b584a, protocol version 13. The bundled aggregation program is checked
 /// against its pinned Fiat-Shamir IV on first use.
 /// </para>
 /// <para>
-/// leanVM v11 encodes leanXMSS keys as <c>root || P</c>. The standalone ethereum/lean-xmss format uses
-/// <c>P || root</c> and different domain separation. Use the prover's original claims.
-/// leanSPHINCS keys are <c>PK.seed || root</c>.
+/// Both schemes encode the public parameter before the root. A claim appends the 40-byte message to this key.
 /// </para>
 /// <para>
 /// The proof is untrusted input: every count is bounded before it is used, and any malformed proof gives
@@ -27,7 +27,7 @@ namespace Nethermind.PQ.Ethereum.LeanVm;
 public static class LeanVmAggregate
 {
     /// <summary>The leanVM protocol version whose proofs this verifies (<c>PROTOCOL_VERSION</c>).</summary>
-    public const uint ProtocolVersion = 11;
+    public const uint ProtocolVersion = 13;
 
     /// <summary>The size of one claim: a 40-byte public key, then the 40-byte message it signed.</summary>
     public const int ClaimSize = 80;
@@ -53,8 +53,8 @@ public static class LeanVmAggregate
     /// <param name="error">Why the proof was rejected, or <see cref="LeanVmVerifierError.None"/>.</param>
     public static bool Verify(ReadOnlySpan<byte> proof, ReadOnlySpan<byte> leanXmssClaims, ReadOnlySpan<byte> leanSphincsClaims, out LeanVmVerifierError error)
     {
-        byte[] xmss = SortedClaims(leanXmssClaims, nameof(leanXmssClaims));
-        byte[] sphincs = SortedClaims(leanSphincsClaims, nameof(leanSphincsClaims));
+        ReadOnlySpan<byte> xmss = EncodeClaims(leanXmssClaims, nameof(leanXmssClaims));
+        ReadOnlySpan<byte> sphincs = EncodeClaims(leanSphincsClaims, nameof(leanSphincsClaims));
         error = VerifySorted(AggregationGuest.Bytecode, proof, xmss, sphincs);
         return error == LeanVmVerifierError.None;
     }
@@ -64,7 +64,7 @@ public static class LeanVmAggregate
     public static void Prepare() => _ = AggregationGuest.Bytecode;
 
     /// <summary>Verifies against the claims as sorted, deduplicated lists and a given program.</summary>
-    private static LeanVmVerifierError VerifySorted(LeanVmBytecode bytecode, ReadOnlySpan<byte> proof, ReadOnlySpan<byte> xmss, Span<byte> sphincs)
+    private static LeanVmVerifierError VerifySorted(LeanVmBytecode bytecode, ReadOnlySpan<byte> proof, ReadOnlySpan<byte> xmss, ReadOnlySpan<byte> sphincs)
     {
         const int deferredSize = (BytecodeVariables + 1) * 24;
         if (proof.Length < deferredSize) return LeanVmVerifierError.Malformed;
@@ -72,15 +72,6 @@ public static class LeanVmAggregate
         Span<byte> preimage = stackalloc byte[128 + deferredSize];
         bytecode.FiatShamirIv.WriteTo(preimage);
         LeanVmHash.Hash(xmss).WriteTo(preimage[32..]);
-        // The guest hashes root || P, while leanSPHINCS keys serialize as P || root.
-        for (int i = 0; i < sphincs.Length; i += ClaimSize)
-        {
-            Span<byte> seed = sphincs.Slice(i, 20);
-            Span<byte> root = sphincs.Slice(i + 20, 20);
-            seed.CopyTo(preimage[96..]);
-            root.CopyTo(seed);
-            preimage.Slice(96, 20).CopyTo(root);
-        }
         LeanVmHash.Hash(sphincs).WriteTo(preimage[64..]);
         preimage[96..128].Clear(); // No LeanDA commitment.
         proof[..deferredSize].CopyTo(preimage[128..]);
@@ -99,21 +90,43 @@ public static class LeanVmAggregate
         }
     }
 
-    /// <summary>The claims strictly sorted by public key then message, as a proof lists them.</summary>
-    private static byte[] SortedClaims(ReadOnlySpan<byte> claims, string parameter)
+    [InlineArray(ClaimSize)]
+    private struct Claim : IComparable<Claim>
+    {
+        private byte _value;
+
+        public readonly int CompareTo(Claim other)
+        {
+            ReadOnlySpan<byte> a = this;
+            ReadOnlySpan<byte> b = other;
+            int order = BinaryPrimitives.ReadUInt64BigEndian(a).CompareTo(BinaryPrimitives.ReadUInt64BigEndian(b));
+            return order != 0 ? order : a[8..].SequenceCompareTo(b[8..]);
+        }
+    }
+
+    /// <summary>Both schemes sort and deduplicate by P || root || message before the guest hashes root || P || message.</summary>
+    private static ReadOnlySpan<byte> EncodeClaims(ReadOnlySpan<byte> claims, string parameter)
     {
         if (claims.Length % ClaimSize != 0) throw new ArgumentException($"Claims are {ClaimSize} bytes each.", parameter);
-        byte[][] list = new byte[claims.Length / ClaimSize][];
-        for (int i = 0; i < list.Length; i++) list[i] = claims.Slice(ClaimSize * i, ClaimSize).ToArray();
-        Array.Sort(list, static (a, b) => a.AsSpan().SequenceCompareTo(b));
-        byte[] sorted = new byte[claims.Length];
-        int count = 0;
-        for (int i = 0; i < list.Length; i++)
+        Claim[] sorted = MemoryMarshal.Cast<byte, Claim>(claims).ToArray();
+        for (int i = 1; i < sorted.Length; i++)
         {
-            if (i > 0 && list[i].AsSpan().SequenceEqual(list[i - 1])) continue;
-            list[i].CopyTo(sorted, ClaimSize * count++);
+            if (sorted[i - 1].CompareTo(sorted[i]) <= 0) continue;
+            sorted.AsSpan().Sort();
+            break;
         }
-        return count == list.Length ? sorted : sorted[..(ClaimSize * count)];
+        int count = 0;
+        for (int i = 0; i < sorted.Length; i++)
+        {
+            Claim current = sorted[i];
+            ReadOnlySpan<byte> claim = current;
+            if (i + 1 < sorted.Length && claim.SequenceEqual(sorted[i + 1])) continue;
+            Span<byte> target = sorted[count++];
+            claim[20..40].CopyTo(target);
+            claim[..20].CopyTo(target[20..]);
+            claim[40..].CopyTo(target[40..]);
+        }
+        return MemoryMarshal.AsBytes(sorted.AsSpan(0, count));
     }
 }
 
@@ -126,7 +139,7 @@ internal static class AggregationGuest
     internal const string ResourceName = "Nethermind.PQ.Ethereum.LeanVm.AggregationGuest.bin.br";
 
     /// <summary>The program's Fiat-Shamir IV at the pinned commit.</summary>
-    public static readonly Digest ExpectedIv = Digest.FromBytes(Convert.FromHexString("4a773ab2eb614bae6919521209687c20ce80485e47c70c7d7f0166c9465fed4c"));
+    public static readonly Digest ExpectedIv = Digest.FromBytes(Convert.FromHexString("80ac70ec3ba10d1e2d316ed259ab9ad4493fb94745826e9177b8c9764330f251"));
 
     private static readonly Lazy<LeanVmBytecode> Loaded = new(Load, LazyThreadSafetyMode.ExecutionAndPublication);
 

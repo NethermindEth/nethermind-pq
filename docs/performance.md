@@ -164,18 +164,20 @@ Signing is the mean over 64 random messages here and over 256 there; the message
 
 ## leanVM aggregate verification
 
-The protocol 11 fixtures were measured on 17 December 2026 on Windows x64, Ryzen 9 9950X3D, using
-`--group LeanVm`. Both runs used the same committed aggregates. The table shows warm verification
-without the one-time loading and validation of the aggregation program.
+The protocol 13 fixtures were measured on 18 December 2026 on Windows x64, Ryzen 9 9950X3D, using
+`--group LeanVm --no-native` with `NETHERMIND_PQ_BENCH_PROCESSOR=8` and `DOTNET_TieredCompilation=0`.
+The table shows the fastest of 21 warm rounds for each committed aggregate. One-time loading and
+validation of the aggregation program allocated another 93,682,424 bytes on .NET 11.
 
 | Aggregate | Proof size | .NET 11.0.1 | .NET 10.0.16 | Allocated (.NET 11) |
 |---|---:|---:|---:|---:|
-| Leaf, 3 leanSPHINCS claims | 196,664 B | 4.20 ms | 4.11 ms | 1,126,880 B |
-| Node over that leaf and a 2-claim leanXMSS leaf | 219,480 B | 6.65 ms | 6.74 ms | 1,185,040 B |
+| Leaf, 3 leanSPHINCS claims | 197,464 B | 3.78 ms | 3.77 ms | 1,129,312 B |
+| Node over that leaf and a 2-claim leanXMSS leaf | 218,104 B | 6.41 ms | 6.47 ms | 1,187,944 B |
 
-The Rust C bindings in the .NET 11 run took 9.63 ms and 14.36 ms respectively. These are portable
-release builds without `target-cpu=native`. A leaf defers the all-zero bytecode point and reads its
-first word. A recursive node evaluates the bytecode a second time at the deferred point.
+In a separate Linux x64 container on the same host, .NET 11.0.0 took 4.27 ms and 7.11 ms.
+The Rust C bindings built in release mode with `LEANVM_TIER=base` at run time took 11.44 ms
+and 14.33 ms. A leaf defers the all-zero bytecode point and reads its first word. A recursive
+node evaluates the bytecode a second time at the deferred point.
 
 ## LMS and HSS (RFC 8554)
 
@@ -297,6 +299,6 @@ Two scripts download, build and run them. They write only inside the repository,
 - **LMS and HSS**: `cisco/hash-sigs` at `77688282cbfc0070f5355efeae8d2ea2f57b9168`, its build for one thread, SHA-256 from the `libcrypto` of OpenSSL 3.5.7. Timing program: `benchmarks/native/lms_bench.c`.
 - **XMSS**: `XMSS/xmss-reference` at `171ccbd26f098542a67eb5d2b128281c80bd71a6`, `xmss_core_fast.c`, SHA-256 from the same `libcrypto`. Timing program: `benchmarks/native/xmss_bench.c`.
 - **leanSig**: `leanEthereum/leanSig` at `c08a3bae74b0d85379cab72dcbefa4091546ecbb`, the instantiation `SIGAbortingTargetSumLifetime32Dim46Base8`. Timing program: `benchmarks/native/leansig_bench.rs`; one thread is `RAYON_NUM_THREADS=1`.
-- **leanVM aggregates** use `leanEthereum/leanVM` at `1dc254984ed1ec6e8256bced8fe210871df777e2`. Build the optional C bindings in its `bindings` directory with `cargo build --release --locked -p lean-pq-native`. Place the resulting shared library beside the test or benchmark executable to enable comparisons. The generator and reproduction steps are in `benchmarks/native/leanvm_bench.rs`.
+- **leanVM aggregates** use `leanEthereum/leanVM` at `029b584a0d74aa62dd1868b7aabda2a5ed406f16`. Build the optional C bindings in its `bindings` directory with `cargo build --release --locked -p lean-pq-native`. Place the resulting shared library beside the test or benchmark executable to enable comparisons. The generator and reproduction steps are in `benchmarks/native/leanvm_bench.rs`.
 
 What the scripts printed is in `artifacts/native-references.txt` and `artifacts/native-references-x86-64-v3.txt` (the folder is not in git).

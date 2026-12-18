@@ -18,6 +18,9 @@ internal static partial class LeanVmReference
 
     private const string Library = "lean_pq_native";
 
+    [LibraryImport(Library, EntryPoint = "lpq_abi_4")]
+    private static partial void AbiMarker();
+
     [LibraryImport(Library, EntryPoint = "lpq_protocol_version")]
     private static partial uint ProtocolVersion();
 
@@ -35,8 +38,9 @@ internal static partial class LeanVmReference
     {
         try
         {
+            AbiMarker();
             if (ProtocolVersion() != LeanVmAggregate.ProtocolVersion || Setup(0) != 0)
-                throw new InvalidOperationException("The native leanVM verifier must use protocol version 11.");
+                throw new InvalidOperationException($"The native leanVM verifier must use protocol version {LeanVmAggregate.ProtocolVersion}.");
             return true;
         }
         catch (DllNotFoundException)

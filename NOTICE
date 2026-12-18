@@ -13,7 +13,7 @@ Ported code:
 
 - src/Nethermind.PQ.Ethereum/LeanVm is a port of the verifier of leanVM
   (https://github.com/leanEthereum/leanVM, crates/verifier and the verification
-  of crates/aggregation, commit 1dc254984ed1ec6e8256bced8fe210871df777e2),
+  of crates/aggregation, commit 029b584a0d74aa62dd1868b7aabda2a5ed406f16),
   dual-licensed under MIT or Apache-2.0 and used here under the MIT License:
 
     Copyright (c) 2026 leanEthereum
@@ -78,7 +78,7 @@ Test data taken from other projects (tests only, not part of the packages):
   Apache-2.0, commit b8baf1bfaf5037632236cad4cb3479dfc36985fb. The script
   scripts/extract-lean-sphincs-vectors.py assembles the fixture.
 - Data/LeanVm*.proof and Data/LeanVm*.claims are aggregate proofs and their
-  claims that leanVM at commit 1dc254984ed1ec6e8256bced8fe210871df777e2
+  claims that leanVM at commit 029b584a0d74aa62dd1868b7aabda2a5ed406f16
   produced, written by benchmarks/native/leanvm_bench.rs.
 
 The tests and benchmarks use BouncyCastle.Cryptography from NuGet and, when

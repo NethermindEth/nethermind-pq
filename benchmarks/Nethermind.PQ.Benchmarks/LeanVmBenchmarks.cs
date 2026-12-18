@@ -18,23 +18,29 @@ internal static class LeanVmBenchmarks
             "this", "leanVM (Rust)", "bytes this allocates");
         foreach ((string name, string file) in new[] { ("leaf of three leanSPHINCS claims", "LeanVmLeaf"), ("node over two leaves", "LeanVmRoot") })
         {
+            if (!BenchmarkOptions.Matches(name)) continue;
             byte[] proof = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Data", file + ".proof"));
             (byte[] xmss, byte[] sphincs) = LeanVmReference.ReadClaims(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Data", file + ".claims")));
-            if (!LeanVmAggregate.Verify(proof, xmss, sphincs)) throw new InvalidOperationException($"{file} does not verify.");
+            void VerifyManaged()
+            {
+                if (!LeanVmAggregate.Verify(proof, xmss, sphincs))
+                    throw new InvalidOperationException($"{file} does not verify.");
+            }
             void VerifyNative()
             {
                 if (!LeanVmReference.Verify(proof, xmss, sphincs))
                     throw new InvalidOperationException($"The native leanVM verifier rejected {file}.");
             }
 
-            if (!BenchmarkOptions.Matches(name)) continue;
-            double managed = Bench.Time(() => LeanVmAggregate.Verify(proof, xmss, sphincs));
+            double managed = Bench.Time(VerifyManaged);
             double other = Bench.Time(native ? VerifyNative : null);
             long start = GC.GetAllocatedBytesForCurrentThread();
-            LeanVmAggregate.Verify(proof, xmss, sphincs);
+            VerifyManaged();
             long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name},{managed:F3},{other:F3},{allocated}"));
         }
-        Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"program preparation (bytes allocated, once per process),NaN,NaN,{prepared}"));
+        const string preparation = "program preparation (bytes allocated once per process)";
+        if (BenchmarkOptions.Matches(preparation))
+            Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{preparation},NaN,NaN,{prepared}"));
     }
 }

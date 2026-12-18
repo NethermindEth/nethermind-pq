@@ -1,5 +1,5 @@
 //! Writes what the leanVM aggregate verifier of this library is built and tested from, with the Rust leanVM
-//! (github.com/leanEthereum/leanVM) at commit 1dc254984ed1ec6e8256bced8fe210871df777e2, protocol version 11,
+//! (github.com/leanEthereum/leanVM) at commit 029b584a0d74aa62dd1868b7aabda2a5ed406f16, protocol version 13,
 //! and times its native verifier. Copy this file as
 //! crates/lean_vm/examples/pq_leanvm.rs of that commit and run it from the repository root:
 //!

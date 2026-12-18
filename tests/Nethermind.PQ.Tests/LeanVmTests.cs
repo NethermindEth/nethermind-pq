@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Nethermind.PQ.Ethereum.LeanVm;
+using Nethermind.PQ.Ethereum.LeanXmss;
 
 internal static class LeanVmTests
 {
@@ -13,6 +14,9 @@ internal static class LeanVmTests
         (byte[] xmss, byte[] sphincs) = LeanVmReference.ReadClaims(File.ReadAllBytes(Check.DataFile("LeanVmRoot.claims")));
         Check.True(LeanVmAggregate.Verify(proof, xmss, sphincs, out LeanVmVerifierError error), $"the native root aggregate verifies ({error})");
         Check.True(xmss.Length == 2 * LeanVmAggregate.ClaimSize && sphincs.Length == 3 * LeanVmAggregate.ClaimSize, "the fixture's claims");
+        // The first pruned leanXMSS key from benchmarks/native/leanvm_bench.rs.
+        using (var key = LeanXmssPrivateKey.FromSeed(Convert.FromHexString("b600f04ef4d01a09c1aefa7184195c929b556824858dcff2325dcc225974a8da"), 0, 0))
+            Check.Equal(key.PublicKey, xmss.AsSpan(0, LeanXmss.PublicKeySize), "the standalone key is the aggregate claim prefix");
         Check.True(LeanVmReference.Accepted(0), "LPQ_OK accepts the proof");
         Check.True(!LeanVmReference.Accepted(1), "LPQ_ERROR rejects the proof");
         Check.Throws<InvalidOperationException>(() => LeanVmReference.Accepted(2), "LPQ_PANIC fails the comparison");
@@ -61,8 +65,9 @@ internal static class LeanVmTests
             }
         }
 
-        byte[] standaloneOrder = [.. xmss.AsSpan(20, 20), .. xmss.AsSpan(0, 20), .. xmss.AsSpan(40)];
-        Reject(proof, standaloneOrder, sphincs);
+        static byte[] RootFirst(byte[] claims) => [.. claims.AsSpan(20, 20), .. claims.AsSpan(0, 20), .. claims.AsSpan(40)];
+        Reject(proof, RootFirst(xmss), sphincs);
+        Reject(proof, xmss, RootFirst(sphincs));
 
         byte[] xs = [.. xmss[size..], .. xmss];
         byte[] ss = [.. sphincs[size..], .. sphincs];

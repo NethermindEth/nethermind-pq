@@ -121,8 +121,7 @@ The [December draft](https://github.com/ethereum/lean-xmss/blob/627950c605b243fa
 uses a single height-32 Merkle tree. The 40-byte public key is the public parameter P followed by the root.
 A signature has a four-byte big-endian index, a 20-byte randomizer, 80 chain values and 32 authentication
 nodes of 20 bytes each. The 40-byte message is framed with the context `leanXMSS:160-v1` padded with
-three zeros. The leanVM 1dc2549 encoding has the same sizes but reverses the public key halves, uses
-a little-endian index and binds a different context. Its signatures are incompatible.
+three zeros.
 
 - **Key generation.** The seed and inclusive index range determine P and the randomizer secret. The full
   range hashes all 2^32 leaves. A shorter range uses the [reference signer's](https://github.com/ethereum/lean-xmss/blob/627950c605b243fa4abbf5942ec8037e30951586/evm/xmss.py)
@@ -241,14 +240,15 @@ steps, tree nodes, leaves and the message hash are Poseidon1 permutations over t
 ## leanVM aggregate verification
 
 `LeanVmAggregate.Verify` checks a proof that every listed leanXMSS and leanSPHINCS claim had a valid
-signature. It follows the [leanVM Rust verifier](https://github.com/leanEthereum/leanVM/tree/1dc254984ed1ec6e8256bced8fe210871df777e2/crates/verifier)
-and the statement check of `crates/aggregation` at protocol version 11.
+signature. It follows the [leanVM Rust verifier](https://github.com/leanEthereum/leanVM/tree/029b584a0d74aa62dd1868b7aabda2a5ed406f16/crates/verifier)
+and the statement check of `crates/aggregation` at protocol version 13.
 
 - **Statement.** An aggregate starts with 23 elements of a deferred bytecode point and its claimed value,
   each 24 bytes, then the VM proof. Each scheme's list of 80-byte claims is sorted and deduplicated
-  in wire order. The guest hashes root, public parameter and message in that order, so only leanSPHINCS
-  needs its two 20-byte key components exchanged after sorting. The public input is Keccak-256 of the IV,
-  both list digests, a zero LeanDA digest and the deferred point and value.
+  in wire order (public parameter, root, message). Both schemes exchange the two 20-byte key
+  components after sorting because the guest hashes root, public parameter and message in that order.
+  The public input is Keccak-256 of the IV, both list digests, a zero LeanDA digest and the deferred
+  point and value.
 - **Program.** The compressed stacked bytecode contains 2^23 words. On first use, or during `Prepare`,
   the verifier checks its encoding and Fiat-Shamir IV and groups values in blocks of 2^14 words.
   It evaluates the bytecode after WHIR succeeds. An all-zero deferred point reads the first word,
