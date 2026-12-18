@@ -11,8 +11,7 @@ internal static class LeanVmBenchmarks
         long before = GC.GetAllocatedBytesForCurrentThread();
         LeanVmAggregate.Prepare();
         long prepared = GC.GetAllocatedBytesForCurrentThread() - before;
-        bool native = !BenchmarkOptions.NoNative && LeanVmReference.Available();
-        if (!native && BenchmarkOptions.RequireNative) throw new InvalidOperationException("The lean_pq_native library is missing.");
+        bool native = !BenchmarkOptions.NoNative && LeanVmReference.Available(BenchmarkOptions.RequireNative);
 
         Bench.Header("leanVM aggregates: microseconds per verification, and bytes allocated by one",
             "this", "leanVM (Rust)", "bytes this allocates");
