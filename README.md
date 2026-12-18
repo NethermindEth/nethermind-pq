@@ -21,7 +21,7 @@ The repository builds two packages:
 | LMS, HSS | RFC 8554, SP 800-208: the SHA-256 sets with n = 32 and n = 24 | 56 B (LMS) | 1,292 B and up | `Nethermind.PQ.Lms` |
 | Lamport, WOTS, WOTS+, target-sum WOTS, HORS, FORS, Merkle tree | the textbook constructions, on one tweakable hash (Keccak-256) | | | `Nethermind.PQ.Primitives` |
 | leanXMSS | [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss/tree/627950c605b243fa4abbf5942ec8037e30951586): Keccak-256, one height-32 tree, WOTS+C | 40 B | 2,264 B | `Nethermind.PQ.Ethereum.LeanXmss` |
-| leanSPHINCS (n = 20) | [ethereum/lean-sphincs](https://github.com/ethereum/lean-sphincs/tree/b8baf1bfaf5037632236cad4cb3479dfc36985fb) at b8baf1b, Keccak-256 and SHAKE256, stateless, 130,687 or 33,981,680 signing requests per key (two profiles) | 40 B | 6,772 B | `Nethermind.PQ.Ethereum.LeanSphincs` (`LeanSphincsN20`) |
+| leanSPHINCS (n = 20) | [ethereum/lean-sphincs](https://github.com/ethereum/lean-sphincs/tree/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f) at d06a1ad, Keccak-256 and SHAKE256, stateless, 130,687 or 33,981,680 signing requests per key (two profiles) | 40 B | 6,772 B | `Nethermind.PQ.Ethereum.LeanSphincs` (`LeanSphincsN20`) |
 | leanSig | lean consensus specification: Poseidon1 over KoalaBear, generalised XMSS, lifetime 2^32 | 52 B | 2,536 B | `Nethermind.PQ.Ethereum.LeanSig` |
 | leanVM aggregate (verification only) | leanVM at commit 029b584a, protocol version 13, a STARK over GF(2^192) with WHIR, that leanXMSS and leanSPHINCS claims had valid signatures | | 153 to 271 kB in the fixtures | `Nethermind.PQ.Ethereum.LeanVm` |
 

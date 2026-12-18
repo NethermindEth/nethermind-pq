@@ -73,9 +73,10 @@ Test data taken from other projects (tests only, not part of the packages):
   generated using evm/xmss.py from https://github.com/ethereum/lean-xmss
   at 627950c605b243fa4abbf5942ec8037e30951586.
 - Data/LeanSphincsN20Vectors.txt contains the known answers from
-  formal/Tests/Spec.lean and a zero-seed key and signature produced by
-  evm/sphincs.py from https://github.com/ethereum/lean-sphincs, MIT or
-  Apache-2.0, commit b8baf1bfaf5037632236cad4cb3479dfc36985fb. The script
+  formal/Tests/Spec.lean, a zero-seed key and signature produced by
+  evm/sphincs.py and the full-width WOTS counter case from evm/test/LeanSphincs.t.sol
+  in https://github.com/ethereum/lean-sphincs, MIT or Apache-2.0, commit
+  d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f. The script
   scripts/extract-lean-sphincs-vectors.py assembles the fixture.
 - Data/LeanVm*.proof and Data/LeanVm*.claims are aggregate proofs and their
   claims that leanVM at commit 029b584a0d74aa62dd1868b7aabda2a5ed406f16

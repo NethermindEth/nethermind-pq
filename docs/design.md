@@ -138,7 +138,7 @@ three zeros.
 
 ## leanSPHINCS
 
-The [Lean specification](https://github.com/ethereum/lean-sphincs/blob/b8baf1bfaf5037632236cad4cb3479dfc36985fb/formal/Scheme/Spec.lean)
+The [Lean specification](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f/formal/Scheme/Spec.lean)
 uses 20-byte hash values. The public key is the 20-byte public parameter P followed by the Merkle root.
 The signer and verifier frame the 40-byte message with `0x00 0x12` and the context `leanSPHINCS:160-v1`.
 
@@ -298,7 +298,7 @@ does not share its code:
 |---|---|
 | Keccak | the system library through .NET (SHA3-256, SHAKE128, SHAKE256) and BouncyCastle (Keccak-256), for every length up to 700 bytes; every path the machine can run (scalar, AVX2, AVX-512, Arm64 Neon with and without SHA3) against the plain one |
 | SHA-2 | the system library through .NET, for every length; every width against the scalar code |
-| leanSPHINCS (n = 20) | the known answers of the Lean specification of ethereum/lean-sphincs (`formal/Tests/Spec.lean` at b8baf1b): the public key and complete signature of its standard-profile vector, its key-generation and randomizer parts, its high-leaf signature and its rejections (digit sum 376, a root one bit away, wrong lengths); a public key and complete signature of its Python reference (`evm/sphincs.py`) for another seed; both profiles, changed bits in every part of a signature, thread counts |
+| leanSPHINCS (n = 20) | the known answers of the Lean specification of ethereum/lean-sphincs (`formal/Tests/Spec.lean` at d06a1ad): the public key and complete signature of its standard-profile vector, its key-generation and randomizer parts, its high-leaf signature and its rejections (digit sum 376, a root one bit away, wrong lengths); a public key and complete signature of its Python reference (`evm/sphincs.py`) for another seed; both profiles, changed bits in every part of a signature, thread counts |
 | SLH-DSA | NIST's ACVP vectors (key generation, signing with both interfaces and pre-hash, verification); BouncyCastle and OpenSSL 3.5: the same public keys from the same seeds and the same deterministic signatures for all twelve sets, each accepting the others' signatures. The six draft sets of SP 800-230 are checked only against themselves |
 | LMS, HSS | the vectors of RFC 8554 Appendix F; NIST's ACVP vectors for LMS key generation, signing and verification; BouncyCastle: equal keys and signatures from the same seeds, for single trees and for HSS |
 | XMSS | the key generation, signing and verification vectors of the `post-quantum-cryptography/KAT` collection for the three single-tree sets; a plain second implementation written from RFC 8391 and the reference C code. XMSS^MT has no independent vectors and is checked against the second implementation only |
@@ -314,4 +314,4 @@ The test vectors pin the signature format as well as the key length.
 | Parameter set | Key / message (bytes) | Signature (bytes) | Coverage |
 |---|---:|---:|---|
 | leanXMSS | 40 / 40 | 2,264 | [EIP-8483](https://eips.ethereum.org/EIPS/eip-8483) registration proofs and single-tree reference signatures. |
-| leanSPHINCS | 40 / 40 | 6,772 | [Lean known answers](https://github.com/ethereum/lean-sphincs/blob/b8baf1bfaf5037632236cad4cb3479dfc36985fb/formal/Tests/Spec.lean) and a zero-seed vector from the [Python signer](https://github.com/ethereum/lean-sphincs/blob/b8baf1bfaf5037632236cad4cb3479dfc36985fb/evm/sphincs.py). |
+| leanSPHINCS | 40 / 40 | 6,772 | [Lean known answers](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f/formal/Tests/Spec.lean), the [full-width counter case](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f/evm/test/LeanSphincs.t.sol) and a zero-seed vector from the [Python signer](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f/evm/sphincs.py). |

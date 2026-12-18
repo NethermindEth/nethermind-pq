@@ -3,9 +3,8 @@ using static Nethermind.PQ.Ethereum.LeanSphincs.LeanSphincsN20Core;
 
 /// <summary>
 /// leanSPHINCS of ethereum/lean-sphincs (<see cref="LeanSphincsN20"/>): the known answers of its Lean specification
-/// (formal/Tests/Spec.lean at b8baf1b), a key and signature of its Python reference (evm/sphincs.py), parts of key
-/// generation and signing, rejections and both profiles. The vectors are in Data/LeanSphincsN20Vectors.txt, written by
-/// scripts/extract-lean-sphincs-vectors.py.
+/// (formal/Tests/Spec.lean), its Python and Solidity vectors, parts of key generation and signing, rejections and both
+/// profiles. The vectors are in Data/LeanSphincsN20Vectors.txt, written by scripts/extract-lean-sphincs-vectors.py.
 /// </summary>
 internal static class LeanSphincsN20Tests
 {
@@ -18,6 +17,9 @@ internal static class LeanSphincsN20Tests
 
     private static readonly byte[] Seed = Ramp(32, 0x80);
     private static readonly byte[] Message = Ramp(40, 0xa0);
+
+    // First 20 bytes of the SHAKE256 output in evm/sphincs.py keygen for seed 80 … 9f and b = 20.
+    private static readonly byte[] AutomatedP = Check.FromHex("b20d6e71ba51b0689e34ba5f912d0d3400bc0fb6");
 
     internal static void Run()
     {
@@ -103,6 +105,9 @@ internal static class LeanSphincsN20Tests
         byte[] surrogates = new byte[(TopHeight - 10) * N];
         LeanSphincsN20Signer.Secrets(p, Seed, 2, 0, Surrogate, 0, 0, surrogates);
         Check.Equal(Vector("surrogates"), surrogates, "surrogates");
+
+        LeanSphincsN20Signer.DeriveKeys(Seed, 20, p, prf);
+        Check.Equal(AutomatedP, p, "automated profile derivation");
     }
 
     /// <summary>The key and signature of the specification's tests, the randomizer, and the high-leaf signature.</summary>
@@ -121,6 +126,7 @@ internal static class LeanSphincsN20Tests
         Check.Equal(signature, overlapping, "the message may overlap the signature");
 
         Check.True(LeanSphincsN20.Verify(Vector("highPublicKey"), Message, Vector("highSignature")), "top leaf 2^20 - 1 verifies");
+        Check.True(LeanSphincsN20.Verify(Vector("counterPublicKey"), Vector("counterMessage"), Vector("counterSignature")), "WOTS counter fedcc9c1 verifies");
     }
 
     /// <summary>A key and a signature of evm/sphincs.py: the seed 0^32, the standard profile, the message 00 … 27.</summary>
@@ -205,9 +211,7 @@ internal static class LeanSphincsN20Tests
     private static void AutomatedProfile()
     {
         using LeanSphincsN20PrivateKey key = LeanSphincsN20PrivateKey.FromSeed(Seed, LeanSphincsN20Profile.Automated, maxDegreeOfParallelism: 0);
-        byte[] p = new byte[N], prf = new byte[32];
-        LeanSphincsN20Signer.DeriveKeys(Seed, 20, p, prf);
-        Check.Equal(p, key.PublicKey[..N], "P of the automated profile");
+        Check.Equal(AutomatedP, key.PublicKey[..N], "P of the automated profile");
         Check.True(!key.PublicKey.SequenceEqual(Vector("publicKey")), "the profile changes the public key");
         for (int i = 0; i < 4; i++)
         {
