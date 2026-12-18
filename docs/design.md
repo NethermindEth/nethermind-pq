@@ -126,8 +126,10 @@ nodes of 20 bytes each. The 40-byte message is framed with the context `leanXMSS
 three zeros.
 
 - **Key generation.** The seed and inclusive index range determine P and the randomizer secret. The full
-  range hashes all 2^32 leaves. A shorter range uses the [reference signer's](https://github.com/ethereum/lean-xmss/blob/627950c605b243fa4abbf5942ec8037e30951586/evm/xmss.py)
-  pruned tree for testing, deriving a surrogate with SHAKE256 for each missing sibling at the boundary.
+  range hashes all 2^32 leaves. Use [one independent seed per key](https://github.com/ethereum/lean-xmss/blob/a9649307fe945d12f7afed23147a68f681dd03fd/formal/SECURITYMODEL.md#one-key-per-seed),
+  including when changing the range. The [Lean specification](https://github.com/ethereum/lean-xmss/blob/a9649307fe945d12f7afed23147a68f681dd03fd/formal/Scheme/Spec.lean)
+  covers indices 0 through 2^b − 1 for b from 0 to 32. For testing, the [Python implementation](https://github.com/ethereum/lean-xmss/blob/a9649307fe945d12f7afed23147a68f681dd03fd/evm/xmss.py)
+  and this library also support arbitrary inclusive ranges. SHAKE256 supplies a surrogate for each missing sibling.
   The signer keeps levels 10 through 32 and one 1,024-leaf block. Crossing a block boundary rebuilds
   the lower levels for that block. Workers share the public upper tree and each have their own block.
 - **Signing.** Eight randomizers are tested together. The first whose digest has base-4 digit sum 160
