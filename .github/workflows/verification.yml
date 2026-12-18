@@ -78,7 +78,7 @@ jobs:
           -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
 
       # The gates assume Keccak256's contract instead of proving it, so its known answers run on the assembly they pin.
-      - name: Test Keccak and leanSPHINCS
+      - name: Test signature fixtures, Keccak and leanVM
         run: |
           dotnet build tests/Nethermind.PQ.Tests -c Release -f net11.0 -p:ContinuousIntegrationBuild=true \
             -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
@@ -88,12 +88,14 @@ jobs:
           for group in Lms Xmss SlhDsa; do
             grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/fixtures.log"
           done
-          dotnet "$tests" --filter Keccak | tee "$RUNNER_TEMP/keccak.log"
-          grep -Eq '^Keccak: [1-9]' "$RUNNER_TEMP/keccak.log"
-          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20' \
+          dotnet "$tests" --filter 'Keccak|LeanVm' | tee "$RUNNER_TEMP/managed.log"
+          grep -Eq '^Keccak: [1-9]' "$RUNNER_TEMP/managed.log"
+          grep -Eq '^LeanVm: [1-9]' "$RUNNER_TEMP/managed.log"
+          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20|LeanVm' \
             | tee "$RUNNER_TEMP/scalar.log"
           grep -Eq '^Keccak: [1-9]' "$RUNNER_TEMP/scalar.log"
           grep -Eq '^LeanSphincsN20: [1-9]' "$RUNNER_TEMP/scalar.log"
+          grep -Eq '^LeanVm: [1-9]' "$RUNNER_TEMP/scalar.log"
           for assembly in Nethermind.PQ Nethermind.PQ.Ethereum; do
             cmp "src/Nethermind.PQ.Ethereum/bin/Release/net11.0/$assembly.dll" \
               "tests/Nethermind.PQ.Tests/bin/Release/net11.0/$assembly.dll"
