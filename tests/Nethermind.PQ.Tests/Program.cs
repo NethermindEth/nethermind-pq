@@ -31,6 +31,7 @@ Console.WriteLine($"{RuntimeInformation.FrameworkDescription}; {RuntimeInformati
     ("LeanSphincsEthLib", LeanSphincsEthLibTests.Run),
     ("LeanSphincsBindings", LeanSphincsBindingsTests.Run),
     ("LeanSig", LeanSigTests.Run),
+    ("LeanVm", LeanVmTests.Run),
     ("Readme", ReadmeTests.Run),
 ];
 
