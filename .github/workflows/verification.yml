@@ -83,6 +83,11 @@ jobs:
           dotnet build tests/Nethermind.PQ.Tests -c Release -f net11.0 -p:ContinuousIntegrationBuild=true \
             -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
           tests=tests/Nethermind.PQ.Tests/bin/Release/net11.0/Nethermind.PQ.Tests.dll
+          # Reproducible builds remap source paths. Exercise the fixtures copied beside the test DLL.
+          dotnet "$tests" --quick --filter 'Lms|Xmss|SlhDsa' | tee "$RUNNER_TEMP/fixtures.log"
+          for group in Lms Xmss SlhDsa; do
+            grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/fixtures.log"
+          done
           dotnet "$tests" --filter Keccak | tee "$RUNNER_TEMP/keccak.log"
           grep -Eq '^Keccak: [1-9]' "$RUNNER_TEMP/keccak.log"
           DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20' \
