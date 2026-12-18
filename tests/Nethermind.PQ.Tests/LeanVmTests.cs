@@ -9,6 +9,7 @@ internal static class LeanVmTests
     {
         Field();
         Bytecode();
+        MerkleHashes();
         LeanVmAggregate.Prepare();
 
         byte[] proof = File.ReadAllBytes(Check.DataFile("LeanVmRoot.proof"));
@@ -54,6 +55,21 @@ internal static class LeanVmTests
             Check.True(LeanVmAggregate.Verify(leaf, leafXmss, leafSphincs, out error), $"{name} verifies ({error})");
             if (native) Check.True(LeanVmReference.Verify(leaf, leafXmss, leafSphincs), $"native accepts {name}");
             Check.True(!LeanVmAggregate.Verify(leaf, leafXmss, leafSphincs[..^LeanVmAggregate.ClaimSize]), $"{name} is no proof of fewer claims");
+        }
+    }
+
+    private static void MerkleHashes()
+    {
+        Random random = new(0);
+        foreach (int width in new[] { 64, 384, 512 })
+        foreach (int count in new[] { 7, 8, 9, 16, 17 })
+        {
+            byte[] inputs = new byte[count * width];
+            random.NextBytes(inputs);
+            Digest[] outputs = new Digest[count];
+            LeanVmHash.HashEach(inputs, width, outputs);
+            for (int i = 0; i < count; i++)
+                Check.True(outputs[i] == LeanVmHash.Hash(inputs.AsSpan(i * width, width)), $"Merkle row {i} of {count}, width {width}");
         }
     }
 

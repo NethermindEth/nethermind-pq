@@ -59,8 +59,9 @@ internal static partial class LeanVmHash
 
     public static void HashEach(ReadOnlySpan<byte> inputs, int inputLength, Span<Digest> outputs)
     {
+        int batched = KeccakF1600.VectorWidth > 1 ? outputs.Length : 0;
         int i = 0;
-        for (; i + 8 <= outputs.Length; i += 8)
+        for (; i + 8 <= batched; i += 8)
             Keccak.Keccak256X8(inputs.Slice(i * inputLength, 8 * inputLength), inputLength,
                 System.Runtime.InteropServices.MemoryMarshal.AsBytes(outputs.Slice(i, 8)));
         for (; i < outputs.Length; i++) outputs[i] = Hash(inputs.Slice(i * inputLength, inputLength));
