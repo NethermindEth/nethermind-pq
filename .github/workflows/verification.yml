@@ -84,8 +84,8 @@ jobs:
             -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
           tests=tests/Nethermind.PQ.Tests/bin/Release/net11.0/Nethermind.PQ.Tests.dll
           # Reproducible builds remap source paths. Exercise the fixtures copied beside the test DLL.
-          dotnet "$tests" --quick --filter 'Lms|Xmss|SlhDsa' | tee "$RUNNER_TEMP/fixtures.log"
-          for group in Lms Xmss SlhDsa; do
+          dotnet "$tests" --quick --filter 'Lms|Xmss|SlhDsa|MlDsa44|LeanXmss|ProofFrame' | tee "$RUNNER_TEMP/fixtures.log"
+          for group in Lms Xmss SlhDsa MlDsa44 LeanXmss ProofFrame; do
             grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/fixtures.log"
           done
           dotnet "$tests" --filter 'Keccak|LeanVm' | tee "$RUNNER_TEMP/managed.log"
