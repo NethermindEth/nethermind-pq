@@ -10,19 +10,33 @@ internal static class LeanSphincsN20Benchmarks
         int all = Environment.ProcessorCount;
         using LeanSphincsN20PrivateKey key = LeanSphincsN20PrivateKey.FromSeed(seed);
         byte[] publicKey = key.PublicKey.ToArray();
-        byte[][] signatures = messages.Select(m => { byte[] s = new byte[LeanSphincsN20.SignatureSize]; key.Sign(m, s); return s; }).ToArray();
+        byte[][] signatures = new byte[messages.Length][];
         byte[] scratch = new byte[LeanSphincsN20.SignatureSize];
+
+        void Verify(int i)
+        {
+            if (!LeanSphincsN20.Verify(publicKey, messages[i], signatures[i]))
+                throw new InvalidOperationException($"Signature for message {i} does not verify.");
+        }
+
+        for (int i = 0; i < messages.Length; i++)
+        {
+            signatures[i] = new byte[LeanSphincsN20.SignatureSize];
+            key.Sign(messages[i], signatures[i]);
+            key.Sign(messages[i], scratch, all);
+            if (!scratch.AsSpan().SequenceEqual(signatures[i]))
+                throw new InvalidOperationException($"Thread counts produced different signatures for message {i}.");
+            Verify(i);
+        }
         int nextSign = 0, nextSignAll = 0, nextVerify = 0;
 
-        Bench.Header("leanSPHINCS n20 (ethereum/lean-sphincs), standard profile: microseconds per call", "this, one thread", $"this, {all} threads");
+        Bench.Header("leanSPHINCS n20 (ethereum/lean-sphincs), standard profile: microseconds per call", "one thread", $"{all} threads");
         Bench.Row("key generation",
             () => LeanSphincsN20PrivateKey.FromSeed(seed).Dispose(),
             () => LeanSphincsN20PrivateKey.FromSeed(seed, LeanSphincsN20Profile.Standard, all).Dispose());
-        Bench.Row("signing",
-            () => key.Sign(messages[nextSign++ & 63], scratch),
-            () => key.Sign(messages[nextSignAll++ & 63], scratch, all));
-        Bench.Row("verification",
-            () => LeanSphincsN20.Verify(publicKey, messages[nextVerify & 63], signatures[nextVerify++ & 63]),
-            null);
+        Bench.MeanRow($"signing (mean of {messages.Length})", messages.Length,
+            () => key.Sign(messages[nextSign++ % messages.Length], scratch),
+            () => key.Sign(messages[nextSignAll++ % messages.Length], scratch, all));
+        Bench.Row("verification", () => Verify(nextVerify++ % messages.Length), null);
     }
 }

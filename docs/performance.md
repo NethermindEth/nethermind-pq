@@ -142,7 +142,9 @@ A batch on one thread costs 16 to 41% less per signature than single verificatio
 ## leanSPHINCS
 
 The December 6 measurements predate [leanSPHINCS with 20-byte hash values](design.md#leansphincs).
-To time key generation, signing and verification for the standard profile, run the current benchmark.
+The standard profile benchmark measures key generation, signing and verification. Both thread counts sign
+the same 64 messages. The benchmark checks the signatures for equality and validity before timing and
+reports the mean signing time per message.
 
 ```powershell
 dotnet run --project benchmarks/Nethermind.PQ.Benchmarks -c Release -- --group LeanSphincsN20
