@@ -118,6 +118,10 @@ public sealed class LeanSphincsN20PrivateKey : IDisposable
         WotsLeavesX8(p, _seed, 2, 0, (uint)(8 * group), _kept.AsSpan(8 * group * N, 8 * N));
 
     /// <summary>Signs a 40-byte message (<c>sign</c>); the signature is deterministic.</summary>
+    /// <remarks>
+    /// Standard signing time varies with the randomizer search. Its first candidate depends on SK.prf.
+    /// The signature exposes the selected candidate, but not the number of trials.
+    /// </remarks>
     /// <param name="message">The message, 40 bytes. It may overlap the signature buffer.</param>
     /// <param name="signature">Room for the signature: at least <see cref="LeanSphincsN20.SignatureSize"/> bytes.</param>
     /// <param name="maxDegreeOfParallelism">The number of threads to use; zero or less means all processors. The signature does not depend on it.</param>
@@ -202,7 +206,7 @@ public sealed class LeanSphincsN20PrivateKey : IDisposable
         }
     }
 
-    /// <summary>Clears the seed and SK.prf. The public key stays readable.</summary>
+    /// <summary>Clears the seed and SK.prf and releases the cached tree. The public key stays readable.</summary>
     public void Dispose()
     {
         lock (_sync)
