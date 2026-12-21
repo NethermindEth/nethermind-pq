@@ -2,7 +2,7 @@ namespace Nethermind.PQ.Ethereum.LeanVm;
 
 /// <summary>
 /// The leanVM verifier: checks that a proof shows an execution of a bytecode on a 256-bit public input (<c>lib.rs</c>'s
-/// <c>verify_execution</c>; <c>formal/Statement/Verifier/Lib.lean</c>).
+/// <c>verify_execution</c>; <c>formal/Spec/Verifier/Lib.lean</c>).
 /// </summary>
 /// <remarks>
 /// A port of the pinned leanVM's <c>crates/verifier</c>, kept close enough to read side by side. Its

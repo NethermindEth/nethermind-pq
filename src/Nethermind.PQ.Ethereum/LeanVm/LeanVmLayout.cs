@@ -121,7 +121,7 @@ internal sealed class Table(int opcode, string[] columns, Flushes flushes, Func<
 
 /// <summary>
 /// The instruction tables, their bus flushes, and where every committed column sits in the stack (<c>layout.rs</c>;
-/// <c>formal/Statement/Verifier/Layout.lean</c>).
+/// <c>formal/Spec/Verifier/Layout.lean</c>).
 /// </summary>
 internal sealed class Layout
 {

@@ -19,7 +19,7 @@ internal static partial class LeanVmReference
 
     private const string Library = "lean_pq_native";
 
-    [LibraryImport(Library, EntryPoint = "lpq_abi_4")]
+    [LibraryImport(Library, EntryPoint = "lpq_abi_5")]
     private static partial void AbiMarker();
 
     [LibraryImport(Library, EntryPoint = "lpq_protocol_version")]

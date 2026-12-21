@@ -12,7 +12,7 @@ namespace Nethermind.PQ.Ethereum.LeanVm;
 /// <remarks>
 /// <para>
 /// A port of the verifier of leanVM (github.com/leanEthereum/leanVM, <c>crates/verifier</c> and the verification of
-/// <c>crates/aggregation</c>) at commit 029b584a, protocol version 13. The bundled aggregation program is checked
+/// <c>crates/aggregation</c>) at commit 5693a0f8, protocol version 13. The bundled aggregation program is checked
 /// against its pinned Fiat-Shamir IV on first use.
 /// </para>
 /// <para>

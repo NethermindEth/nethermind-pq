@@ -26,9 +26,19 @@ internal static class LeanVmTests
         }
         Check.True(LeanVmAggregate.Verify(proof, xmss, sphincs, out LeanVmVerifierError error), $"the native root aggregate verifies ({error})");
         Check.True(xmss.Length == 2 * LeanVmAggregate.ClaimSize && sphincs.Length == 3 * LeanVmAggregate.ClaimSize, "the fixture's claims");
-        // The first pruned leanXMSS key from benchmarks/native/leanvm_bench.rs.
-        using (var key = LeanXmssPrivateKey.FromSeed(Convert.FromHexString("b600f04ef4d01a09c1aefa7184195c929b556824858dcff2325dcc225974a8da"), 0, 0))
-            Check.Equal(key.PublicKey, xmss.AsSpan(0, LeanXmss.PublicKeySize), "the standalone key is the aggregate claim prefix");
+        // The two pruned leanXMSS keys from benchmarks/native/leanvm_bench.rs.
+        string[] seeds =
+        [
+            "b600f04ef4d01a09c1aefa7184195c929b556824858dcff2325dcc225974a8da",
+            "7175e926b7fb30e7fe838a3bffeabbfa46965b321afe47abd45749211790bf68"
+        ];
+        for (int b = 0; b < seeds.Length; b++)
+        {
+            using var key = LeanXmssPrivateKey.FromSeed(b, Convert.FromHexString(seeds[b]));
+            Check.Equal(key.PublicKey, xmss.AsSpan(b * LeanVmAggregate.ClaimSize, LeanXmss.PublicKeySize),
+                $"the standalone key at b = {b} is the aggregate claim prefix");
+        }
+
         Check.True(LeanVmReference.Accepted(0, ""), "LPQ_OK accepts the proof");
         Check.True(!LeanVmReference.Accepted(1, "the aggregate does not prove the given claims"), "rejected claims");
         Check.True(!LeanVmReference.Accepted(1, "malformed aggregate: the bytes are not a leanVM aggregate proof"), "malformed proof");

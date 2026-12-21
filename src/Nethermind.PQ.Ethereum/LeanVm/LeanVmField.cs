@@ -7,7 +7,7 @@ namespace Nethermind.PQ.Ethereum.LeanVm;
 
 /// <summary>
 /// An element of leanVM's base field K = GF(2)[x]/(x^64 + x^4 + x^3 + x + 1), as its 64 coefficients
-/// (<c>field.rs</c>; <c>formal/Statement/Field.lean</c>, <c>Verifier/Multilinear.lean</c>).
+/// (<c>field.rs</c>; <c>formal/Spec/Field.lean</c>, <c>formal/Spec/Verifier/Multilinear.lean</c>).
 /// </summary>
 internal readonly struct K(ulong value) : IEquatable<K>
 {
@@ -55,7 +55,7 @@ internal readonly struct K(ulong value) : IEquatable<K>
 
 /// <summary>
 /// An element of the challenge field E = K[y]/(y^3 + y + 1), <c>c0 + c1 y + c2 y^2</c> (<c>field.rs</c>;
-/// <c>formal/Statement/Field.lean</c>).
+/// <c>formal/Spec/Field.lean</c>).
 /// </summary>
 internal readonly struct E(ulong c0, ulong c1, ulong c2 = 0) : IEquatable<E>
 {

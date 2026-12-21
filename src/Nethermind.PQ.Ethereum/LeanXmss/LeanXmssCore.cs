@@ -5,7 +5,7 @@ using Nethermind.PQ.Hashing;
 
 namespace Nethermind.PQ.Ethereum.LeanXmss;
 
-/// <summary>leanXMSS as specified in ethereum/lean-xmss, formal/Scheme/Spec.lean at 627950c6.</summary>
+/// <summary>leanXMSS as specified in ethereum/lean-xmss, formal/Scheme/Spec.lean at 3b90ffe0.</summary>
 internal static class LeanXmssCore
 {
     internal const int N = 20;
@@ -33,12 +33,12 @@ internal static class LeanXmssCore
         BinaryPrimitives.WriteUInt32BigEndian(input[(N + 18)..], word3);
     }
 
-    internal static void Derive(ReadOnlySpan<byte> seed, uint first, uint last, Span<byte> parameter, Span<byte> prf)
+    internal static void Derive(ReadOnlySpan<byte> seed, uint last, Span<byte> parameter, Span<byte> prf)
     {
         Span<byte> input = stackalloc byte[Prefix + LeanXmss.SeedSize];
         Span<byte> output = stackalloc byte[N + LeanXmss.SeedSize];
-        "leanXMSS\0\0\0\0"u8.CopyTo(input);
-        BinaryPrimitives.WriteUInt32BigEndian(input[12..], first);
+        input[..N].Clear();
+        "leanXMSS"u8.CopyTo(input);
         BinaryPrimitives.WriteUInt32BigEndian(input[16..], last);
         Address(input, Keys, 0);
         seed.CopyTo(input[Prefix..]);
@@ -60,8 +60,8 @@ internal static class LeanXmssCore
         CryptographicOperations.ZeroMemory(input);
     }
 
-    internal static void MissingNode(ReadOnlySpan<byte> parameter, ReadOnlySpan<byte> seed, int height, uint node, Span<byte> output) =>
-        Secrets(parameter, seed, Surrogate, 0, (uint)height, node, output);
+    internal static void MissingNode(ReadOnlySpan<byte> parameter, ReadOnlySpan<byte> seed, int height, Span<byte> output) =>
+        Secrets(parameter, seed, Surrogate, 0, (uint)height, 1, output);
 
     private static void DigestSuffix(Span<byte> suffix, ReadOnlySpan<byte> message, uint index)
     {

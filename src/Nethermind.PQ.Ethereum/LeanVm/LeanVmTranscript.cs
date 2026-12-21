@@ -73,7 +73,7 @@ internal sealed class LeanVmRejection(LeanVmVerifierError error) : Exception(err
 }
 
 /// <summary>
-/// A duplex sponge over Keccak-f[1600], in overwrite mode (<c>transcript.rs</c>; <c>formal/Statement/Verifier/Transcript.lean</c>).
+/// A duplex sponge over Keccak-f[1600], in overwrite mode (<c>transcript.rs</c>; <c>formal/Spec/Verifier/Transcript.lean</c>).
 /// </summary>
 /// <remarks>
 /// The rate is lanes 0..16 and the capacity lanes 16..25. A permutation writes waiting scalar <c>i</c> over lanes
@@ -154,7 +154,7 @@ internal sealed class Sponge
 }
 
 /// <summary>The verifier's view of a proof: the stream and openings it reads, and the sponge they feed
-/// (<c>transcript.rs</c>; <c>formal/Statement/Verifier/Transcript.lean</c>).</summary>
+/// (<c>transcript.rs</c>; <c>formal/Spec/Verifier/Transcript.lean</c>).</summary>
 internal ref struct Transcript(ReadOnlySpan<byte> proof, Digest fiatShamirIv, Digest publicInput)
 {
     private readonly Sponge _sponge = new(fiatShamirIv, publicInput);

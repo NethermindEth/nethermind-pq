@@ -4,7 +4,7 @@ internal static class LeanXmssBenchmarks
 {
     internal static void Run()
     {
-        const int leaves = 1024, many = 64;
+        const int b = 10, leaves = 1 << b, many = 64;
         Random random = new(2026);
         byte[] seed = new byte[LeanXmss.SeedSize], signature = new byte[LeanXmss.SignatureSize];
         random.NextBytes(seed);
@@ -16,7 +16,7 @@ internal static class LeanXmssBenchmarks
         }
 
         LeanXmssPrivateKey NewKey(int threads) =>
-            LeanXmssPrivateKey.FromSeed(seed, 0, leaves - 1, maxDegreeOfParallelism: threads);
+            LeanXmssPrivateKey.FromSeed(b, seed, maxDegreeOfParallelism: threads);
 
         Bench.Header("leanXMSS: microseconds per call", "one thread", "all threads");
         Bench.Row("leanXMSS key generation (1024 leaves)", () => NewKey(1).Dispose(), () => NewKey(0).Dispose());

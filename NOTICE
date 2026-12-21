@@ -13,7 +13,7 @@ Ported code:
 
 - src/Nethermind.PQ.Ethereum/LeanVm is a port of the verifier of leanVM
   (https://github.com/leanEthereum/leanVM, crates/verifier and the verification
-  of crates/aggregation, commit 029b584a0d74aa62dd1868b7aabda2a5ed406f16),
+  of crates/aggregation, commit 5693a0f899bf77f02e59c567e88c8ac22302555a),
   dual-licensed under MIT or Apache-2.0 and used here under the MIT License:
 
     Copyright (c) 2026 leanEthereum
@@ -69,8 +69,11 @@ Test data taken from other projects (tests only, not part of the packages):
   packages/testing/src/execution_testing/forks/forks/eips/bogota/contracts
   at https://github.com/ethereum/execution-specs, CC0-1.0, commit
   69d2b689511fc30302802ec3cf2cfb8d6197a111.
-- The leanXMSS signing test vectors and Data/LeanXmssWrongSums.txt were
-  generated using evm/xmss.py from https://github.com/ethereum/lean-xmss
+- The leanXMSS pruning vectors come from formal/Tests/Spec.lean and the
+  cross-block signing vectors from evm/xmss.py in ethereum/lean-xmss
+  at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345.
+- Data/LeanXmssWrongSums.txt was generated using evm/xmss.py from
+  https://github.com/ethereum/lean-xmss
   at 627950c605b243fa4abbf5942ec8037e30951586.
 - Data/LeanSphincsN20Vectors.txt contains the known answers from
   formal/Tests/Spec.lean, a zero-seed key and signature produced by
@@ -79,7 +82,7 @@ Test data taken from other projects (tests only, not part of the packages):
   d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f. The script
   scripts/extract-lean-sphincs-vectors.py assembles the fixture.
 - Data/LeanVm*.proof and Data/LeanVm*.claims are aggregate proofs and their
-  claims that leanVM at commit 029b584a0d74aa62dd1868b7aabda2a5ed406f16
+  claims that leanVM at commit 5693a0f899bf77f02e59c567e88c8ac22302555a
   produced, written by benchmarks/native/leanvm_bench.rs.
 
 The tests and benchmarks use BouncyCastle.Cryptography from NuGet and, when

@@ -13,7 +13,7 @@ internal readonly record struct KeccakShape(int LogSteps, int Depth)
 
 /// <summary>
 /// Keccak, by GKR over its rounds: a claim on the permutation's output, <c>depth</c> layers down to openings of the
-/// committed states (<c>keccak.rs</c>; <c>formal/Statement/Verifier/Keccak.lean</c>).
+/// committed states (<c>keccak.rs</c>; <c>formal/Spec/Verifier/Keccak.lean</c>).
 /// </summary>
 /// <remarks>
 /// A claim is a weighted sum of the bits of one state per segment: the weight of bit <c>j</c> of instance <c>i</c> of

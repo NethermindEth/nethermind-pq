@@ -6,7 +6,7 @@ namespace Nethermind.PQ.Ethereum.LeanVm;
 
 /// <summary>
 /// The stacked bytecode multilinear of a program, prepared to be evaluated, and the Fiat-Shamir IV it gives every
-/// transcript (<c>bytecode.rs</c>; the encoding is <c>instructionSlots</c> of <c>formal/Statement/LeanIsa.lean</c>).
+/// transcript (<c>bytecode.rs</c>; the encoding is <c>instructionSlots</c> of <c>formal/Spec/LeanIsa.lean</c>).
 /// </summary>
 /// <remarks>
 /// The multilinear is fixed while the points vary, so its values on the hypercube are grouped once: cut into blocks of
