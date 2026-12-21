@@ -58,7 +58,8 @@ internal static class LeanVmTests
         bool native = LeanVmReference.Available(TestOptions.RequireNative);
         if (native) Check.True(LeanVmReference.Verify(proof, xmss, sphincs), "native accepts the root");
         else Console.WriteLine("  skipped native comparisons (lean_pq_native unavailable)");
-        ProgramBinding(proof, xmss, sphincs);
+        LeanVmBytecode changed = ChangedProgram();
+        ProgramBinding(changed, proof, xmss, sphincs, isLeaf: false);
         Rejections(proof, xmss, sphincs, native);
         // A leaf at each log inverse rate, each its own query schedule; the bindings prove at rate 2 only.
         for (int rate = 1; rate <= 4; rate++)
@@ -71,6 +72,7 @@ internal static class LeanVmTests
             Check.Equal(sphincs.AsSpan(), leafSphincs, $"{name} leanSPHINCS claims");
             Check.True(LeanVmAggregate.Verify(leaf, leafXmss, leafSphincs, out error), $"{name} verifies ({error})");
             if (native) Check.True(LeanVmReference.Verify(leaf, leafXmss, leafSphincs), $"native accepts {name}");
+            ProgramBinding(changed, leaf, leafXmss, leafSphincs, isLeaf: true);
             Check.True(!LeanVmAggregate.Verify(leaf, leafXmss, leafSphincs[..^LeanVmAggregate.ClaimSize]), $"{name} is no proof of fewer claims");
         }
     }
@@ -90,7 +92,7 @@ internal static class LeanVmTests
         }
     }
 
-    private static void ProgramBinding(byte[] proof, byte[] xmss, byte[] sphincs)
+    private static LeanVmBytecode ChangedProgram()
     {
         // Keep the transcript bound to the pinned IV. A different IV would reject the proof before
         // the verifier could compare the program's values at the bus point.
@@ -98,23 +100,26 @@ internal static class LeanVmTests
         words[4 * (words.Length >> Layout.BusBits)] ^= 1; // First instruction's first operand.
         LeanVmBytecode changed = LeanVmBytecode.Create(words.Length, i => words[i]) ?? throw new InvalidOperationException("a program");
         Check.True(changed.FiatShamirIv != AggregationGuest.ExpectedIv, "the other program has a different IV");
+        Check.Equal(AggregationGuest.Bytecode.FirstWord, changed.FirstWord, "the programs agree at the zero point");
+        return changed;
+    }
+
+    private static void ProgramBinding(LeanVmBytecode changed, byte[] proof, byte[] xmss, byte[] sphincs, bool isLeaf)
+    {
+        E[] deferred = MemoryMarshal.Cast<byte, E>(proof.AsSpan(0, DeferredBytes)).ToArray();
+        Check.Equal(isLeaf, !deferred.AsSpan(0, deferred.Length - 1).ContainsAnyExcept(E.Zero), "only leaves defer the zero point");
+
+        // Both comparisons report BytecodeValue. On a leaf the deferred check still passes,
+        // so only the bus opening can reject the changed program.
+        Check.True(LeanVmAggregate.VerifyDeferred(changed, deferred) == (isLeaf ? LeanVmVerifierError.None : LeanVmVerifierError.BytecodeValue),
+            $"changed program at the deferred point, leaf {isLeaf}");
         Check.True(LeanVmAggregate.VerifySorted(changed, proof, LeanVmAggregate.EncodeClaims(xmss, nameof(xmss)),
-            LeanVmAggregate.EncodeClaims(sphincs, nameof(sphincs))) == LeanVmVerifierError.BytecodeValue, "the bus must open the pinned program");
+            LeanVmAggregate.EncodeClaims(sphincs, nameof(sphincs))) == LeanVmVerifierError.BytecodeValue, $"wrong program, leaf {isLeaf}");
 
         LeanVmBytecode guest = AggregationGuest.Bytecode;
-        E[] deferred = MemoryMarshal.Cast<byte, E>(proof.AsSpan(0, DeferredBytes)).ToArray();
-        Check.True(deferred.AsSpan(0, deferred.Length - 1).ContainsAnyExcept(E.Zero), "the root defers a nonzero point");
-        foreach (bool zero in new[] { false, true })
-        {
-            if (zero)
-            {
-                Array.Clear(deferred);
-                deferred[^1] = new E(guest.FirstWord, 0);
-            }
-            Check.True(LeanVmAggregate.VerifyDeferred(guest, deferred) == LeanVmVerifierError.None, $"valid deferred value, zero point {zero}");
-            deferred[^1] += E.One;
-            Check.True(LeanVmAggregate.VerifyDeferred(guest, deferred) == LeanVmVerifierError.BytecodeValue, $"wrong deferred value, zero point {zero}");
-        }
+        Check.True(LeanVmAggregate.VerifyDeferred(guest, deferred) == LeanVmVerifierError.None, $"valid deferred value, leaf {isLeaf}");
+        deferred[^1] += E.One;
+        Check.True(LeanVmAggregate.VerifyDeferred(guest, deferred) == LeanVmVerifierError.BytecodeValue, $"wrong deferred value, leaf {isLeaf}");
     }
 
     private static void WhirParameters()
@@ -235,6 +240,12 @@ internal static class LeanVmTests
         Announcement(RateOffset, 5, LeanVmVerifierError.PcsInverseRate);
         Announcement(DeferredBytes, 0, LeanVmVerifierError.AnnouncedTableSizes);
         Announcement(DeferredBytes, 1, LeanVmVerifierError.StreamExhausted);
+        // A stack of 2^30 fits. The next size must fail before reading the commitment.
+        ulong[] emptyTables = new ulong[Layout.TableCount];
+        Check.Equal(30, Layout.Build(AggregationGuest.Bytecode, 27, emptyTables).StackLog);
+        Announcement(DeferredBytes, 27, LeanVmVerifierError.StreamExhausted);
+        Check.Equal(31, Layout.Build(AggregationGuest.Bytecode, 28, emptyTables).StackLog);
+        Announcement(DeferredBytes, 28, LeanVmVerifierError.CommittedSize);
         Announcement(DeferredBytes, 30, LeanVmVerifierError.CommittedSize);
         Announcement(DeferredBytes, 31, LeanVmVerifierError.AnnouncedTableSizes);
         Announcement(DeferredBytes, ulong.MaxValue, LeanVmVerifierError.AnnouncedTableSizes);

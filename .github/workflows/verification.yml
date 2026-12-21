@@ -249,6 +249,9 @@ jobs:
             check_paths "$RUNNER_TEMP/quick.log" 2
           else
             check_paths "$RUNNER_TEMP/quick.log" '[48]'
+            if grep -q 'Keccak states per instruction: 4$' "$RUNNER_TEMP/quick.log"; then
+              echo "::warning title=AVX-512 coverage::$TFM ran the x64 suite on AVX2. AVX-512 was unavailable on this runner."
+            fi
             DOTNET_EnableAVX512=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20|LeanVm' \
               | tee "$RUNNER_TEMP/avx2.log"
             check_paths "$RUNNER_TEMP/avx2.log" 4

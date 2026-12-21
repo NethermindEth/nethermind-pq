@@ -7,6 +7,7 @@ namespace Nethermind.PQ.Ethereum.LeanSphincs;
 /// <summary>Shares the eight Keccak lanes among the trees and chains of one or eight signatures.</summary>
 internal static class LeanSphincsN20Vector
 {
+    internal const int RootBufferSize = 8 * 32;
     private const int Unary = Prefix + N;
     private const int Binary = Prefix + 2 * N;
 
@@ -131,9 +132,21 @@ internal static class LeanSphincsN20Vector
     internal static int Verify(ReadOnlySpan<byte> keys, ReadOnlySpan<byte> messages, int stride,
         ReadOnlySpan<byte> signatures, int count)
     {
+        Span<byte> nodes = stackalloc byte[RootBufferSize];
+        int valid = RecoverRoots(keys, messages, stride, signatures, count, nodes);
+        if (valid == 0) return 0;
+        for (int k = 0; k < count; k++)
+            if (!nodes.Slice(k * N, N).SequenceEqual(keys.Slice((k * 2 + 1) * N, N))) valid &= ~(1 << k);
+        return valid;
+    }
+
+    /// <summary>Returns the lanes that meet the digit target at all three layers. Only those lanes can contribute to the final verdict.</summary>
+    /// <remarks>The buffer holds eight 32-byte digests, then the packed 20-byte roots.</remarks>
+    internal static int RecoverRoots(ReadOnlySpan<byte> keys, ReadOnlySpan<byte> messages, int stride,
+        ReadOnlySpan<byte> signatures, int count, Span<byte> nodes)
+    {
         Span<PositionInfo> info = stackalloc PositionInfo[count];
         Span<byte> inputs = stackalloc byte[8 * HashInputSize];
-        Span<byte> nodes = stackalloc byte[8 * 32];
         Span<int> digits = stackalloc int[count * V];
         Span<byte> values = stackalloc byte[count * V * N];
         Span<uint> leaves = stackalloc uint[8];
@@ -199,8 +212,6 @@ internal static class LeanSphincsN20Vector
                 ClimbEight(inputs, nodes, leaves, parts[WotsBytes..], SignatureSize, Height(layer));
             }
         }
-        for (int k = 0; k < count; k++)
-            if (!nodes.Slice(k * N, N).SequenceEqual(keys.Slice((k * 2 + 1) * N, N))) valid &= ~(1 << k);
         return valid;
     }
 }

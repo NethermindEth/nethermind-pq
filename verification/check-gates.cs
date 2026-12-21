@@ -29,7 +29,13 @@ foreach (var gate in manifest.RootElement.GetProperty("gates").EnumerateArray())
     if (Field(row, "expect") != "verified" || Field(row, "status") != status)
         throw new InvalidDataException($"Expected {status} for {name}.");
 
+    var identity = proof.GetProperty("statementIdentity");
+    if (!identity.TryGetProperty("term", out var term) || term.ValueKind != JsonValueKind.Object)
+        throw new InvalidDataException($"Missing statement term for {name}. See {path}.");
+
+    var termHash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(term)));
     statements.AppendLine($"{name} [{status}] {Field(gate, "method")}");
+    statements.AppendLine($"  term SHA-256 {termHash}");
     if (assumed)
     {
         foreach (var contract in contracts.EnumerateArray())

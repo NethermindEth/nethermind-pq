@@ -75,18 +75,6 @@ prove_write_digest_input writeDigestInput_holds writeDigestInput writeDigestInpu
 prove_positions height_holds layerOffset_holds positionTree_holds positionLeaf_holds heightMethod layerOffsetMethod
   treeMethod leafMethod
 
-/-- The arguments of a `Verify` call and the bytes its spans hold. -/
-structure VerifyCall where
-  publicKey : SpanView
-  publicKeyAt : Reference
-  pk : List (BitVec 8)
-  message : SpanView
-  messageAt : Reference
-  m : List (BitVec 8)
-  signature : SpanView
-  signatureAt : Reference
-  sig : List (BitVec 8)
-
 /-- `Verify(publicKey, message, signature)`: for three read-only byte spans, returns `verifyBytes` of their bytes and
     writes no caller memory, given the static data `get_Context` reads.
 

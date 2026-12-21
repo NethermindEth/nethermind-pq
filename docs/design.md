@@ -165,7 +165,8 @@ The [Lean specification](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e
 uses 20-byte hash values. The public key is the 20-byte public parameter P followed by the Merkle root.
 The signer and verifier frame the 40-byte message with `0x00 0x12` and the context `leanSPHINCS:160-v1`.
 
-Both `LeanSphincsN20.Verify` and `VerifyBatch` use the scalar reference when the Keccak vector width is one.
+`LeanSphincsN20.Verify` and `VerifyBatch` select the scalar reference when the Keccak vector width is one.
+Use `LeanSphincsN20.VerifyScalar` to call it explicitly on any machine.
 With vectors, a single verification hashes eight FORS trees at a time and groups WOTS chains by step.
 A full batch group uses one signature per lane for the trees and packs active chains across all eight signatures.
 The batch takes concatenated keys and signatures and either one shared message or one message per result.

@@ -5,8 +5,11 @@ against the [ethereum/lean-sphincs specification](Specs/LeanSphincs/README.md). 
 Release build below. The `-scalar` gates use the extraction profile with hardware intrinsics disabled. Five proofs,
 including `Verify`, assume the `Keccak256` contract. The JIT, runtime and machine code are outside the proof.
 
-The proof excludes the public `LeanSphincsN20.Verify` dispatcher, the vector verifier, signing and key generation.
-Tests compare the public verifier with the proved scalar method on the same inputs.
+With AVX-512, AVX2 or Arm64 AdvSimd enabled, `LeanSphincsN20.Verify` and `VerifyBatch` use the vector verifier.
+They select `LeanSphincsN20Core.Verify` when the Keccak vector width is one. Call `LeanSphincsN20.VerifyScalar`
+to select that core explicitly. This choice leaves hardware acceleration inside Keccak enabled where available.
+CI checks the scalar forwarder's IL and compares vector results with the reference, including a separate check
+of each lane's digit sums before root comparison. The proof excludes the public dispatch, SIMD, signing and key generation.
 
 The proof for `LeanSphincsN20Core.Verify` uses `verify_eq` to state its result directly in terms of
 `leanSphincs.Spec.verify`. It preserves the preconditions on the input spans, stack and static data and the
@@ -115,10 +118,13 @@ dotnet run --file check-gates.cs
 
 A cold `leancil gates` first builds LeanCIL's certified library. [CI](../.github/workflows/verification.yml) records
 the proved assembly SHA-256 in each `verified.json`. [check-gates.cs](check-gates.cs) checks the build, scalar
-production results and proof records, then compares gate names, methods, assumptions and Lean's printed statements
-and axioms with [expected-gates.txt](expected-gates.txt). Review any difference against
-`artifacts/gate-statements.txt` before updating the expected file. A statement can reference a named contract.
-Review changes to the contract definition even when the printed statement stays the same.
+production results and proof records against [expected-gates.txt](expected-gates.txt). Each gate pins its name,
+method, assumptions, printed statement, axioms and the SHA-256 of `statementIdentity.term` serialized as compact
+UTF-8 JSON by System.Text.Json. A missing term fails the check.
+
+LeanCIL expands definitions local to the proof module, including `verifyContract`. Its argument type `VerifyCall`
+lives in the imported `Contracts` module so the term can be recorded. Imported definitions remain references.
+Review those definitions and the diff against `artifacts/gate-statements.txt` before updating the expected file.
 
 CI packs both projects in an isolated output directory. [check-packages.cs](check-packages.cs) compares the
 static method signatures, locals and IL of the scalar core, public API, vector verifier and Keccak with the copies in the

@@ -1,12 +1,15 @@
 Height-scalar [verified] LeanSphincsN20Core::Height(int)
+  term SHA-256 1a51f77baa15bb334dc322b259ec5f5117fbf052bf6bce6f9582360ab67269db
 LeanSphincsProof.Height.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.Height.contract Extracted.program 0
 'LeanSphincsProof.Height.correctness' depends on axioms: [propext, Quot.sound]
 
 LayerOffset-scalar [verified] LeanSphincsN20Core::LayerOffset(int)
+  term SHA-256 d84b1060241396c14b4744b500fc56ea5c0dcebcb856e4d83494d5d3dea560e6
 LeanSphincsProof.LayerOffset.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.LayerOffset.contract Extracted.program 0
 'LeanSphincsProof.LayerOffset.correctness' depends on axioms: [propext, Quot.sound]
 
 PositionTree-scalar [verified] LeanSphincsN20Core::PositionTree(uint,int)
+  term SHA-256 95ffe0a5411283d7f2d755e07ba952d05b9455859d1d1c5e59a3cf5a797f66be
 LeanSphincsProof.PositionTree.correctness : ∀ (memory : CIL.Safety.Memory) (index layer : BitVec 32),
   Eq
     (CIL.Safety.invoke Extracted.program 32 0
@@ -20,6 +23,7 @@ LeanSphincsProof.PositionTree.correctness : ∀ (memory : CIL.Safety.Memory) (in
 'LeanSphincsProof.PositionTree.correctness' depends on axioms: [propext, Quot.sound]
 
 PositionLeaf-scalar [verified] LeanSphincsN20Core::PositionLeaf(uint,int)
+  term SHA-256 a4ae9d979e1340b25d592ceecef6fe3ecc65a5c30361a97e46465cb22ee51738
 LeanSphincsProof.PositionLeaf.correctness : ∀ (memory : CIL.Safety.Memory) (index layer : BitVec 32),
   Eq
     (CIL.Safety.invoke Extracted.program 32 0
@@ -33,15 +37,18 @@ LeanSphincsProof.PositionLeaf.correctness : ∀ (memory : CIL.Safety.Memory) (in
 'LeanSphincsProof.PositionLeaf.correctness' depends on axioms: [propext, Quot.sound]
 
 WriteBigEndian-scalar [verified] LeanSphincsN20Core::WriteBigEndian(System.Span`1<System.Byte>,ulong,int)
+  term SHA-256 fc1205978f37381d6467b1c3a549be1b2bfb0bc25a12eeada90d2062b40de62b
 LeanSphincsProof.WriteBigEndian.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.writeBigEndianContract Extracted.program
   LeanSphincsProof.WriteBigEndian.writeBigEndian
 'LeanSphincsProof.WriteBigEndian.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
 
 Digits-scalar [verified] LeanSphincsN20Core::Digits(System.ReadOnlySpan`1<System.Byte>,System.Span`1<int>)
+  term SHA-256 dcd6ea9479d6db14b011a3a04f596b53b21802d764fa5afc034060e160ef2fc8
 LeanSphincsProof.Digits.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.digitsContract Extracted.program LeanSphincsProof.Digits.digitsMethod
 'LeanSphincsProof.Digits.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
 
 SplitDigest-scalar [verified] LeanSphincsN20Core::SplitDigest(System.ReadOnlySpan`1<System.Byte>,System.Span`1<int>)
+  term SHA-256 13fb46911aa163bda2fd64700845ad582356ca1102dd4c71dcb63c703fdac4e4
 LeanSphincsProof.SplitDigest.correctness : ∀ (initial : CIL.Safety.Memory) (hash indices : CIL.Safety.SpanView) (bytes : List (BitVec 8))
   (base : CIL.Safety.Reference),
   CIL.Safety.Memory.WellFormed initial →
@@ -76,11 +83,13 @@ LeanSphincsProof.SplitDigest.correctness : ∀ (initial : CIL.Safety.Memory) (ha
 'LeanSphincsProof.SplitDigest.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
 
 WriteAddress-scalar [verified] LeanSphincsN20Core::WriteAddress(System.Span`1<System.Byte>,int,ulong,int,uint,uint,uint)
+  term SHA-256 3b05075d29e4645753f1534169677017c4b1715db698b82cf751518308d67de9
 LeanSphincsProof.WriteAddress.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.writeAddressContract Extracted.program
   LeanSphincsProof.WriteAddress.writeAddress
 'LeanSphincsProof.WriteAddress.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
 
 WriteDigestInput-scalar [verified] LeanSphincsN20Core::WriteDigestInput(System.Span`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>)
+  term SHA-256 3a3434cf75f6ac85732d8484be3241216b665f8c5fc6aa71ab71820ae82e47bd
 LeanSphincsProof.WriteDigestInput.correctness : ∀ (memory : CIL.Safety.Memory) (input r p root message : CIL.Safety.SpanView) (base rb pb ob mb : CIL.Safety.Reference)
   (rs ps os ms : List (BitVec 8)),
   CIL.Safety.Memory.WellFormed memory →
@@ -118,6 +127,7 @@ LeanSphincsProof.WriteDigestInput.correctness : ∀ (memory : CIL.Safety.Memory)
 'LeanSphincsProof.WriteDigestInput.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
 
 Th-scalar [verified-assuming] LeanSphincsN20Core::Th(System.ReadOnlySpan`1<System.Byte>,int,System.Span`1<System.Byte>)
+  term SHA-256 4c5feb86374d784a5254d12e82dda08d79fa1fcb8282a7223e82d9cdc5cc44a9
   assuming Nethermind.PQ, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null::System.Void Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
 LeanSphincsProof.Th.correctness : CIL.Safety.HoldsGiven Extracted.program Extracted.ImportsHold fun linked =>
   CIL.Safety.MethodContract.Holds (LeanSphincsProof.thContract (LeanSphincsProof.hashDescriptors linked)) linked
@@ -125,6 +135,7 @@ LeanSphincsProof.Th.correctness : CIL.Safety.HoldsGiven Extracted.program Extrac
 'LeanSphincsProof.Th.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
 
 Climb-scalar [verified-assuming] LeanSphincsN20Core::Climb(System.Span`1<System.Byte>,int,ulong,int,uint,uint,System.ReadOnlySpan`1<System.Byte>,int,System.Span`1<System.Byte>)
+  term SHA-256 490ea71ccaee4f5fb9db2a0f2a5e29c2d5a04d594b131105f29b40eb89f1e321
   assuming Nethermind.PQ, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null::System.Void Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
 LeanSphincsProof.Climb.correctness : CIL.Safety.HoldsGiven Extracted.program Extracted.ImportsHold fun linked =>
   CIL.Safety.MethodContract.Holds (LeanSphincsProof.withHashStatics linked LeanSphincsProof.climbContract) linked
@@ -132,6 +143,7 @@ LeanSphincsProof.Climb.correctness : CIL.Safety.HoldsGiven Extracted.program Ext
 'LeanSphincsProof.Climb.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
 
 ForsPublicKey-scalar [verified-assuming] LeanSphincsN20Core::ForsPublicKey(System.Span`1<System.Byte>,ulong,uint,System.ReadOnlySpan`1<int>,System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
+  term SHA-256 dd5865547b1fe07236e9feaf3f5fbd71666ff3eec54a16811f1921456f90d246
   assuming Nethermind.PQ, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null::System.Void Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
 LeanSphincsProof.ForsPublicKey.correctness : CIL.Safety.HoldsGiven Extracted.program Extracted.ImportsHold fun linked =>
   CIL.Safety.MethodContract.Holds (LeanSphincsProof.withHashStatics linked LeanSphincsProof.forsContract) linked
@@ -139,6 +151,7 @@ LeanSphincsProof.ForsPublicKey.correctness : CIL.Safety.HoldsGiven Extracted.pro
 'LeanSphincsProof.ForsPublicKey.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
 
 WotsPublicKey-scalar [verified-assuming] LeanSphincsN20Core::WotsPublicKey(System.Span`1<System.Byte>,int,ulong,uint,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
+  term SHA-256 5b56a2ea8a40d0f3c400cc378f5adbcaae4b297565d22b8d348a0c0c8a17eed0
   assuming Nethermind.PQ, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null::System.Void Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
 LeanSphincsProof.WotsPublicKey.correctness : CIL.Safety.HoldsGiven Extracted.program Extracted.ImportsHold fun linked =>
   CIL.Safety.MethodContract.Holds (LeanSphincsProof.withHashStatics linked LeanSphincsProof.wotsContract) linked
@@ -146,6 +159,7 @@ LeanSphincsProof.WotsPublicKey.correctness : CIL.Safety.HoldsGiven Extracted.pro
 'LeanSphincsProof.WotsPublicKey.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
 
 Verify-scalar [verified-assuming] LeanSphincsN20Core::Verify(System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>)
+  term SHA-256 8feff9cc6a6e17033ce721dc3479b9d074d453fd46eb67bb31162db364652255
   assuming Nethermind.PQ, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null::System.Void Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
 LeanSphincsProof.Verify.correctness : CIL.Safety.HoldsGiven Extracted.program Extracted.ImportsHold fun linked =>
   CIL.Safety.MethodContract.Holds

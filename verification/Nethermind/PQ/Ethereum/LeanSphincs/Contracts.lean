@@ -22,6 +22,18 @@ open CIL.Safety
 open CIL (W32 W64)
 namespace LeanSphincsProof
 
+/-- The arguments of a `Verify` call and the bytes its spans hold. -/
+structure Verify.VerifyCall where
+  publicKey : SpanView
+  publicKeyAt : Reference
+  pk : List (BitVec 8)
+  message : SpanView
+  messageAt : Reference
+  m : List (BitVec 8)
+  signature : SpanView
+  signatureAt : Reference
+  sig : List (BitVec 8)
+
 /-- `WriteBigEndian(target, value, width)`: for a writable byte span at `base` with write authority over its first
     `width ≤ 8` bytes, writes `bigEndian value width width` there and changes no other caller byte. -/
 def writeBigEndianContract : MethodContract (SpanView × Reference × W64 × W32) Unit where

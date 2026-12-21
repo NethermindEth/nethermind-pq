@@ -66,5 +66,11 @@ static Dictionary<string, string> LoadBuild(string label, Func<string, byte[]> r
     }
     if (api.GetMethods(flags).Count(m => m.Name == "Verify" && m.IsPublic) != 1)
         throw new InvalidDataException($"Expected one public {verifier}.Verify overload.");
+    var verify = api.GetMethods(flags).Single(m => m.Name == "VerifyScalar" && m.IsPublic);
+    var bytes = verify.GetMethodBody()?.GetILAsByteArray();
+    // ldarg.0, ldarg.1, ldarg.2, call <scalar Verify>, ret
+    if (bytes is not [0x02, 0x03, 0x04, 0x28, _, _, _, _, 0x2a] ||
+        verify.Module.ResolveMethod(BitConverter.ToInt32(bytes, 4)) != scalar.GetMethod("Verify", flags))
+        throw new InvalidDataException($"Expected a direct call to {scalar}.Verify.");
     return methods;
 }
