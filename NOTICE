@@ -35,8 +35,11 @@ Test data taken from other projects (tests only, not part of the packages):
   packages/testing/src/execution_testing/forks/forks/eips/bogota/contracts
   at https://github.com/ethereum/execution-specs, CC0-1.0, commit
   69d2b689511fc30302802ec3cf2cfb8d6197a111.
-- The leanXMSS signing test vectors and Data/LeanXmssWrongSums.txt were
-  generated using evm/xmss.py from https://github.com/ethereum/lean-xmss
+- The leanXMSS pruning vectors come from formal/Tests/Spec.lean and the
+  cross-block signing vectors from evm/xmss.py in ethereum/lean-xmss
+  at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345.
+- Data/LeanXmssWrongSums.txt was generated using evm/xmss.py from
+  https://github.com/ethereum/lean-xmss
   at 627950c605b243fa4abbf5942ec8037e30951586.
 - Data/LeanSphincsN20Vectors.txt contains the known answers from
   formal/Tests/Spec.lean, a zero-seed key and signature produced by

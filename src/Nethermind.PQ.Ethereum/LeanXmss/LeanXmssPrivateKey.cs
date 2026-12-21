@@ -3,11 +3,10 @@ using static Nethermind.PQ.Ethereum.LeanXmss.LeanXmssCore;
 
 namespace Nethermind.PQ.Ethereum.LeanXmss;
 
-/// <summary>A stateful leanXMSS signing key for an inclusive range of leaf indices.</summary>
+/// <summary>A stateful leanXMSS signing key for the first 2^b leaf indices.</summary>
 /// <remarks>
-/// <para>The full tree spans 0 through <see cref="uint.MaxValue"/>. Generating it hashes all 2^32 one-time keys.
-/// A smaller range uses the reference signer's pruned tree. Both limits enter key derivation and must be saved
-/// with the seed. Use a fresh, independent seed for every new key, even when extending a range.</para>
+/// <para>The pruning parameter b is between 0 and 32. Generating the full tree (b = 32) hashes all 2^32 one-time keys.
+/// Save b with the seed. Use a fresh, independent seed for every new key, including when increasing b.</para>
 /// <para>Never sign two messages at one index. Persist the next unused index before releasing a signature and
 /// restore it when importing the seed. The in-memory check alone cannot protect against restarts or other signers.</para>
 /// </remarks>
@@ -27,9 +26,6 @@ public sealed class LeanXmssPrivateKey : IDisposable
     private TreeLevels? _lower;
     private uint _block;
 
-    /// <summary>The first leaf belonging to this key.</summary>
-    public uint FirstIndex { get; }
-
     /// <summary>The last leaf belonging to this key, inclusive.</summary>
     public uint FinalIndex { get; }
 
@@ -39,19 +35,19 @@ public sealed class LeanXmssPrivateKey : IDisposable
     /// <summary>The last signed index, initially one below the first unused index.</summary>
     public long LastIndex { get { lock (_gate) return _lastIndex; } }
 
-    private LeanXmssPrivateKey(ReadOnlySpan<byte> seed, uint firstIndex, uint lastIndex, long firstUnusedIndex, int maxDegreeOfParallelism)
+    private LeanXmssPrivateKey(int b, ReadOnlySpan<byte> seed, long firstUnusedIndex, int maxDegreeOfParallelism)
     {
         if (seed.Length != LeanXmss.SeedSize) throw new ArgumentException("A seed is 32 bytes.", nameof(seed));
-        ArgumentOutOfRangeException.ThrowIfLessThan(lastIndex, firstIndex);
-        ArgumentOutOfRangeException.ThrowIfLessThan(firstUnusedIndex, firstIndex);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(firstUnusedIndex, (long)lastIndex + 1);
-        FirstIndex = firstIndex;
-        FinalIndex = lastIndex;
+        ArgumentOutOfRangeException.ThrowIfNegative(b);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(b, Height);
+        ArgumentOutOfRangeException.ThrowIfNegative(firstUnusedIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(firstUnusedIndex, 1L << b);
+        FinalIndex = (uint)((1L << b) - 1);
         _lastIndex = firstUnusedIndex - 1;
         _seed = seed.ToArray();
         try
         {
-            Derive(_seed, firstIndex, lastIndex, _publicKey.AsSpan(0, N), _prf);
+            Derive(_seed, FinalIndex, _publicKey.AsSpan(0, N), _prf);
             BuildKey(maxDegreeOfParallelism <= 0 ? Environment.ProcessorCount : maxDegreeOfParallelism);
         }
         catch
@@ -61,26 +57,27 @@ public sealed class LeanXmssPrivateKey : IDisposable
         }
     }
 
-    /// <summary>Generates a key for indices firstIndex through lastIndex from operating system randomness.</summary>
-    public static LeanXmssPrivateKey Generate(uint firstIndex, uint lastIndex, int maxDegreeOfParallelism = 1)
+    /// <summary>Generates a key for indices 0 through 2^b − 1 using operating system randomness.</summary>
+    /// <param name="b">Number of index bits, from 0 to 32.</param>
+    /// <param name="maxDegreeOfParallelism">Threads for key generation. Zero or less uses all processors.</param>
+    public static LeanXmssPrivateKey GeneratePruned(int b, int maxDegreeOfParallelism = 1)
     {
         Span<byte> seed = stackalloc byte[LeanXmss.SeedSize];
         RandomNumberGenerator.Fill(seed);
-        try { return new LeanXmssPrivateKey(seed, firstIndex, lastIndex, firstIndex, maxDegreeOfParallelism); }
+        try { return new LeanXmssPrivateKey(b, seed, 0, maxDegreeOfParallelism); }
         finally { CryptographicOperations.ZeroMemory(seed); }
     }
 
-    /// <summary>Derives a key from a 32-byte seed and its inclusive leaf range.</summary>
+    /// <summary>Derives a key for indices 0 through 2^b − 1 from a 32-byte seed.</summary>
+    /// <param name="b">Number of index bits, from 0 to 32. Restore with the original value.</param>
     /// <param name="seed">A fresh uniformly random seed, or the original seed when restoring this key.</param>
-    /// <param name="firstIndex">First leaf of this key, unchanged across restores.</param>
-    /// <param name="lastIndex">Last leaf of this key, unchanged across restores.</param>
-    /// <param name="firstUnusedIndex">Lowest index still available. Omit only for a new key.</param>
+    /// <param name="firstUnusedIndex">Lowest index still available, or 2^b for an exhausted key. Omit only for a new key.</param>
     /// <param name="maxDegreeOfParallelism">Threads for key generation. Zero or less uses all processors.</param>
-    public static LeanXmssPrivateKey FromSeed(ReadOnlySpan<byte> seed, uint firstIndex, uint lastIndex,
-        long? firstUnusedIndex = null, int maxDegreeOfParallelism = 1) =>
-        new(seed, firstIndex, lastIndex, firstUnusedIndex ?? firstIndex, maxDegreeOfParallelism);
+    public static LeanXmssPrivateKey FromSeed(int b, ReadOnlySpan<byte> seed, long firstUnusedIndex = 0,
+        int maxDegreeOfParallelism = 1) =>
+        new(b, seed, firstUnusedIndex, maxDegreeOfParallelism);
 
-    /// <summary>Copies the 32-byte seed. Also persist the original range and the next unused index.</summary>
+    /// <summary>Copies the 32-byte seed. Also persist the original b and the next unused index.</summary>
     public void ExportSeed(Span<byte> destination)
     {
         lock (_gate)
@@ -96,7 +93,6 @@ public sealed class LeanXmssPrivateKey : IDisposable
     {
         if (message.Length != LeanXmss.MessageSize) throw new ArgumentException("A message is 40 bytes.", nameof(message));
         if (signature.Length < LeanXmss.SignatureSize) throw new ArgumentException("A signature is 2,264 bytes.", nameof(signature));
-        ArgumentOutOfRangeException.ThrowIfLessThan(index, FirstIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, FinalIndex);
         lock (_gate)
         {
@@ -121,7 +117,7 @@ public sealed class LeanXmssPrivateKey : IDisposable
                 _block = block;
             }
             LeanXmssCore.Sign(_publicKey, _seed, _prf, index, _lastMessage, signature);
-            _lower.CopyPath(index, signature[PathOffset..]);
+            _lower.CopyPath(index & BlockMask, signature[PathOffset..]);
             _upper.CopyPath(block, signature[(PathOffset + Cached * N)..]);
         }
     }
@@ -138,88 +134,81 @@ public sealed class LeanXmssPrivateKey : IDisposable
         }
     }
 
-    private static TreeLevels NewBlock() => new(0, Cached, 0, BlockMask);
+    private TreeLevels NewBlock() => new(0, Cached, (int)Math.Min(FinalIndex, BlockMask) + 1);
 
     // Keep levels 10 through 32 and one 1,024-leaf block below them. Each worker can reuse its
     // block scratch across the whole key, including a full-height tree.
     private void BuildKey(int threads)
     {
-        uint first = FirstIndex >> Cached, last = FinalIndex >> Cached;
-        TreeLevels upper = new(Cached, Height, first, last);
-        if (first == last)
+        int blocks = (int)(FinalIndex >> Cached) + 1;
+        TreeLevels upper = new(Cached, Height, blocks);
+        if (blocks == 1)
         {
-            _block = first;
-            _lower = BuildBlock(NewBlock(), first, threads);
-            _lower.Root.CopyTo(upper.LeafAt((int)(first & 1)));
+            _lower = BuildBlock(NewBlock(), 0, threads);
+            _lower.Root.CopyTo(upper.LeafAt(0));
         }
         else
         {
-            Parallel.For(0, (int)(last - first + 1), new ParallelOptions { MaxDegreeOfParallelism = threads },
+            Parallel.For(0, blocks, new ParallelOptions { MaxDegreeOfParallelism = threads },
                 NewBlock, (i, _, scratch) =>
                 {
-                    BuildBlock(scratch, first + (uint)i, 1).Root.CopyTo(upper.LeafAt(i + (int)(first & 1)));
+                    BuildBlock(scratch, (uint)i, 1).Root.CopyTo(upper.LeafAt(i));
                     return scratch;
                 }, static _ => { });
         }
-        upper.Build(_publicKey.AsSpan(0, N), _seed, first, last);
+        upper.Build(_publicKey.AsSpan(0, N), _seed, 0);
         upper.Root.CopyTo(_publicKey.AsSpan(N));
         _upper = upper;
     }
 
     private TreeLevels BuildBlock(TreeLevels block, uint number, int threads)
     {
-        uint first = Math.Max(FirstIndex, number << Cached);
-        uint last = Math.Min(FinalIndex, (number << Cached) | BlockMask);
-        int count = (int)(last - first + 1);
-        void Fill(int i) => Leaf(_publicKey.AsSpan(0, N), _seed, first + (uint)i, block.LeafAt(i + (int)(first & 1)));
+        uint first = number << Cached;
+        void Fill(int i) => Leaf(_publicKey.AsSpan(0, N), _seed, first + (uint)i, block.LeafAt(i));
         if (threads == 1)
         {
-            for (int i = 0; i < count; i++) Fill(i);
+            for (int i = 0; i < block.LeafCount; i++) Fill(i);
         }
-        else Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = threads }, Fill);
-        block.Build(_publicKey.AsSpan(0, N), _seed, first, last);
+        else Parallel.For(0, block.LeafCount, new ParallelOptions { MaxDegreeOfParallelism = threads }, Fill);
+        block.Build(_publicKey.AsSpan(0, N), _seed, first);
         return block;
     }
 
-    // Each level starts at an even node and ends at an odd one. At most one missing sibling on
-    // either boundary needs a surrogate. The root is a single node.
+    // Above the populated subtree, each level has one real node and one surrogate on its right.
     private sealed class TreeLevels
     {
         private readonly byte[][] _levels;
         private readonly int _bottom;
-        private uint _first;
+        internal int LeafCount { get; }
 
-        internal TreeLevels(int bottom, int top, uint first, uint last)
+        internal TreeLevels(int bottom, int top, int leafCount)
         {
             _bottom = bottom;
+            LeafCount = leafCount;
             _levels = new byte[top - bottom + 1][];
             for (int i = 0; i < _levels.Length - 1; i++)
-            {
-                _levels[i] = new byte[((last | 1) - (first & ~1u) + 1) * N];
-                first >>= 1;
-                last >>= 1;
-            }
+                _levels[i] = new byte[Math.Max(2, leafCount >> i) * N];
             _levels[^1] = new byte[N];
         }
 
         internal Span<byte> LeafAt(int offset) => _levels[0].AsSpan(offset * N, N);
         internal ReadOnlySpan<byte> Root => _levels[^1];
 
-        internal void Build(ReadOnlySpan<byte> parameter, ReadOnlySpan<byte> seed, uint first, uint last)
+        internal void Build(ReadOnlySpan<byte> parameter, ReadOnlySpan<byte> seed, uint first)
         {
-            _first = first;
             for (int i = 0; i < _levels.Length - 1; i++)
             {
                 Span<byte> level = _levels[i];
-                int pairs = (int)((last >> 1) - (first >> 1) + 1);
-                if ((first & 1) != 0) MissingNode(parameter, seed, _bottom + i, first - 1, level[..N]);
-                if ((last & 1) == 0) MissingNode(parameter, seed, _bottom + i, last + 1, level.Slice((pairs * 2 - 1) * N, N));
+                int pairs = LeafCount >> (i + 1);
+                if (pairs == 0)
+                {
+                    MissingNode(parameter, seed, _bottom + i, level[N..]);
+                    pairs = 1;
+                }
                 first >>= 1;
-                last >>= 1;
-                int offset = i == _levels.Length - 2 ? 0 : (int)(first & 1);
                 for (int j = 0; j < pairs; j++)
                     Node(parameter, _bottom + i + 1, first + (uint)j, level.Slice(j * 2 * N, 2 * N),
-                        _levels[i + 1].AsSpan((j + offset) * N, N));
+                        _levels[i + 1].AsSpan(j * N, N));
             }
         }
 
@@ -227,7 +216,7 @@ public sealed class LeanXmssPrivateKey : IDisposable
         {
             for (int i = 0; i < _levels.Length - 1; i++)
             {
-                uint sibling = ((index >> i) ^ 1) - ((_first >> i) & ~1u);
+                uint sibling = (index >> i) ^ 1;
                 _levels[i].AsSpan((int)sibling * N, N).CopyTo(path[(i * N)..]);
             }
         }
