@@ -39,9 +39,8 @@ internal static class LeanVmVerifier
         return new StackClaim(x => Multilinear.EqEval(z, x), value);
     }
 
-    public static void VerifyExecution(LeanVmBytecode bytecode, Digest publicInput, ReadOnlySpan<byte> proof)
+    public static void VerifyExecution(LeanVmBytecode bytecode, Digest publicInput, ref Transcript transcript)
     {
-        Transcript transcript = new(proof, bytecode.FiatShamirIv, publicInput);
         // 1] Memory log-size, table row counts, and log-inv-rate in WHIR.
         E[] announced = transcript.NextScalars(2 + Layout.TableCount);
         foreach (E value in announced) LeanVmRejection.Require((value.C1 | value.C2) == 0, LeanVmVerifierError.AnnouncedHighLimb);

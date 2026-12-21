@@ -23,7 +23,7 @@ The repository builds two packages:
 | leanXMSS | [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss/tree/3b90ffe0b12ca3686240cb4024d1c30a3e7bc345): Keccak-256, one height-32 tree, WOTS+C | 40 B | 2,264 B | `Nethermind.PQ.Ethereum.LeanXmss` |
 | leanSPHINCS (n = 20) | [ethereum/lean-sphincs](https://github.com/ethereum/lean-sphincs/tree/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f) at d06a1ad, Keccak-256 and SHAKE256, stateless, 130,687 or 33,981,680 signing requests per key (two profiles) | 40 B | 6,772 B | `Nethermind.PQ.Ethereum.LeanSphincs` (`LeanSphincsN20`) |
 | leanSig | lean consensus specification: Poseidon1 over KoalaBear, generalised XMSS, lifetime 2^32 | 52 B | 2,536 B | `Nethermind.PQ.Ethereum.LeanSig` |
-| leanVM aggregate (verification only) | leanVM at commit 5693a0f8, protocol version 13, a STARK over GF(2^192) with WHIR, that leanXMSS and leanSPHINCS claims had valid signatures | | 153 to 271 kB in the fixtures | `Nethermind.PQ.Ethereum.LeanVm` |
+| leanVM aggregate (verification only) | leanVM [bindings-v0.26.0](https://github.com/leanEthereum/leanVM/tree/bindings-v0.26.0) at commit 5693a0f8, protocol version 13, a STARK over GF(2^192) with WHIR, that leanXMSS and leanSPHINCS claims had valid signatures | | 153 to 271 kB in the fixtures | `Nethermind.PQ.Ethereum.LeanVm` |
 
 The hash engines are public as well (`Nethermind.PQ.Hashing`): `Keccak`, `KeccakF1600`, `Sha256`, `Sha512`.
 
@@ -86,7 +86,7 @@ LeanVmAggregate.Prepare();                                      // optional: loa
 bool valid = LeanVmAggregate.Verify(proof, leanXmssClaims, leanSphincsClaims);
 ```
 
-For leanSPHINCS-only aggregates, pass an empty leanXMSS list. The verifier follows [leanVM protocol version 13](https://github.com/leanEthereum/leanVM/tree/5693a0f899bf77f02e59c567e88c8ac22302555a). Each claim is the same 40-byte public key used for standalone verification (20-byte public parameter followed by 20-byte root), then the 40-byte message. Claims may come in any order and repeat. Earlier proof formats and LeanDA blob commitments are unsupported.
+For leanSPHINCS-only aggregates, pass an empty leanXMSS list. The verifier follows [leanVM protocol version 13](https://github.com/leanEthereum/leanVM/tree/5693a0f899bf77f02e59c567e88c8ac22302555a). Each claim is the same 40-byte public key used for standalone verification (20-byte public parameter followed by 20-byte root), then the 40-byte message. Claims may come in any order and repeat. Match the prover to this release. The proof carries no version field, so a different prover version can fail an ordinary verification check. Earlier proof formats and LeanDA blob commitments are unsupported.
 
 .NET 10 has a type `System.Security.Cryptography.SlhDsa`; a file that imports both namespaces needs an alias for one of them.
 
@@ -135,6 +135,8 @@ dotnet run --project tests/Nethermind.PQ.Tests -c Release -- --quick --filter 'L
 dotnet run --project tests/Nethermind.PQ.Tests -c Release -p:NethermindPQTestTargetFramework=net10.0
 dotnet pack Nethermind.PQ.slnx -c Release -o artifacts/packages
 ```
+
+The `LeanVm` tests compare against the Rust verifier from the test-only `Ethereum.LeanPq` 0.26.0 package on supported hosts. Use `--filter LeanVm --require-native` to fail if the comparison cannot run.
 
 `--filter` selects test groups by name; `--quick` shortens the long ones. To run the code paths of other machines on a machine with AVX-512, set `DOTNET_EnableAVX512=0` (the AVX2 paths) or `DOTNET_EnableAVX2=0` (no vectors) before the run, and on Arm64 `DOTNET_EnableArm64Sha3=0` (Neon without SHA3) or `DOTNET_EnableHWIntrinsic=0` (no vectors); the tests also call each path directly where the module exposes it. Which one-state kernel the scalar fallback takes is chosen when the JIT compiles it, so no test can see it: run the benchmarks with `DOTNET_JitDisasm=Absorb17Fallback` (with `DOTNET_EnableArm64Sha3=0` or `DOTNET_EnableHWIntrinsic=0`) and check that it calls `PermuteScalarTwoRound` on Arm64 and `PermuteScalarMemory` on x64.
 
