@@ -69,10 +69,10 @@ internal static class Whir
         [[56,32,22], [56,32,22], [56,32,23], [56,32,23], [56,32,23,17], [56,32,23,17], [56,32,23,18], [56,32,23,18], [56,32,23,18,14], [56,32,23,18,14], [56,32,23,18,14], [56,32,23,18,15], [56,32,23,18,15,12], [57,32,23,18,15,12], [57,33,23,18,15,12]],
     ];
 
-    private sealed record Config(int[] LogInvRates, int[] Folds, int[] QueryCounts);
+    internal sealed record Config(int[] LogInvRates, int[] Folds, int[] QueryCounts);
 
     /// <summary>The opening shape at this size and rate: the ladder geometry, then the tabulated query counts.</summary>
-    private static Config DeriveConfig(int logN, int logInvRate)
+    internal static Config DeriveConfig(int logN, int logInvRate)
     {
         bool tabulated = logInvRate >= MinLogInvRate && logInvRate <= MaxLogInvRate && logN >= Layout.MinStackedLog && logN <= Layout.MaxStackedLog;
         LeanVmRejection.Require(tabulated, LeanVmVerifierError.WhirShape);
@@ -136,6 +136,12 @@ internal static class Whir
         E sum = E.Zero;
         for (int c = 0; c < coefficients.Length; c++) sum += coefficients[c] * basis[c];
         return sum;
+    }
+
+    internal static void VerifyFinalQuery(E[] row, E[] rounds, ReadOnlySpan<E> folded, K[] what)
+    {
+        E value = FoldRow(row, rounds);
+        LeanVmRejection.Require(value == NovelEval(folded, what), LeanVmVerifierError.WhirFinalQuery);
     }
 
     private static E FoldRow(E[] values, E[] rounds)
@@ -224,8 +230,7 @@ internal static class Whir
                 for (int q = 0; q < finalQueries.Length; q++)
                 {
                     K x = new(finalQueries[q]);
-                    E value = FoldRow(LanesOf(finalWords[q]), rounds);
-                    LeanVmRejection.Require(value == NovelEval(folded, subspace.At(x)), LeanVmVerifierError.WhirFinalQuery);
+                    VerifyFinalQuery(LanesOf(finalWords[q]), rounds, folded, subspace.At(x));
                 }
                 (E[] tail, E finalClaim) = transcript.Sumcheck(claim, 3, mu);
                 // Each glued claim is rebound at the terminal point: the alphas its level drew after it was made, then the tail.

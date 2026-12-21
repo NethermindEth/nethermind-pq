@@ -63,14 +63,14 @@ public static class LeanVmAggregate
     /// takes a fraction of a second longer.</summary>
     public static void Prepare() => _ = AggregationGuest.Bytecode;
 
-    /// <summary>Verifies against the claims as sorted, deduplicated lists and a given program.</summary>
-    private static LeanVmVerifierError VerifySorted(LeanVmBytecode bytecode, ReadOnlySpan<byte> proof, ReadOnlySpan<byte> xmss, ReadOnlySpan<byte> sphincs)
+    /// <summary>Verifies the encoded claims against the pinned aggregation IV and the supplied program values.</summary>
+    internal static LeanVmVerifierError VerifySorted(LeanVmBytecode bytecode, ReadOnlySpan<byte> proof, ReadOnlySpan<byte> xmss, ReadOnlySpan<byte> sphincs)
     {
         const int deferredSize = (BytecodeVariables + 1) * 24;
         if (proof.Length < deferredSize) return LeanVmVerifierError.Malformed;
         ReadOnlySpan<E> deferred = MemoryMarshal.Cast<byte, E>(proof[..deferredSize]);
         Span<byte> preimage = stackalloc byte[128 + deferredSize];
-        bytecode.FiatShamirIv.WriteTo(preimage);
+        AggregationGuest.ExpectedIv.WriteTo(preimage);
         LeanVmHash.Hash(xmss).WriteTo(preimage[32..]);
         LeanVmHash.Hash(sphincs).WriteTo(preimage[64..]);
         preimage[96..128].Clear(); // No LeanDA commitment.
@@ -78,16 +78,23 @@ public static class LeanVmAggregate
 
         try
         {
-            LeanVmVerifier.VerifyExecution(bytecode, LeanVmHash.Hash(preimage), proof[deferredSize..]);
+            Digest publicInput = LeanVmHash.Hash(preimage);
+            Transcript transcript = new(proof[deferredSize..], AggregationGuest.ExpectedIv, publicInput);
+            LeanVmVerifier.VerifyExecution(bytecode, publicInput, ref transcript);
             // Only a valid VM proof can request a second pass over the bytecode.
-            ReadOnlySpan<E> point = deferred[..BytecodeVariables];
-            E value = point.ContainsAnyExcept(E.Zero) ? bytecode.Evaluate(point) : new E(bytecode.FirstWord, 0);
-            return value == deferred[^1] ? LeanVmVerifierError.None : LeanVmVerifierError.BytecodeValue;
+            return VerifyDeferred(bytecode, deferred);
         }
         catch (LeanVmRejection rejection)
         {
             return rejection.Error;
         }
+    }
+
+    internal static LeanVmVerifierError VerifyDeferred(LeanVmBytecode bytecode, ReadOnlySpan<E> deferred)
+    {
+        ReadOnlySpan<E> point = deferred[..BytecodeVariables];
+        E value = point.ContainsAnyExcept(E.Zero) ? bytecode.Evaluate(point) : new E(bytecode.FirstWord, 0);
+        return value == deferred[^1] ? LeanVmVerifierError.None : LeanVmVerifierError.BytecodeValue;
     }
 
     [InlineArray(ClaimSize)]
@@ -105,7 +112,7 @@ public static class LeanVmAggregate
     }
 
     /// <summary>Both schemes sort and deduplicate by P || root || message before the guest hashes root || P || message.</summary>
-    private static ReadOnlySpan<byte> EncodeClaims(ReadOnlySpan<byte> claims, string parameter)
+    internal static ReadOnlySpan<byte> EncodeClaims(ReadOnlySpan<byte> claims, string parameter)
     {
         if (claims.Length % ClaimSize != 0) throw new ArgumentException($"Claims are {ClaimSize} bytes each.", parameter);
         Claim[] sorted = MemoryMarshal.Cast<byte, Claim>(claims).ToArray();
@@ -145,7 +152,7 @@ internal static class AggregationGuest
 
     public static LeanVmBytecode Bytecode => Loaded.Value;
 
-    private static ulong[] ReadWords()
+    internal static ulong[] ReadWords()
     {
         using Stream stream = typeof(AggregationGuest).Assembly.GetManifestResourceStream(ResourceName)
             ?? throw new InvalidOperationException($"The resource {ResourceName} is missing.");

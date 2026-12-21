@@ -21,7 +21,7 @@ internal static class LeanSphincsN20Signer
     /// <summary>The first node of level z of a tree stored level by level from the leaves, 2^(h+1) - 1 nodes in all.</summary>
     internal static int NodeOffset(int height, int z) => (1 << (height + 1)) - (1 << (height - z + 1));
 
-    /// <summary>P and SK.prf of a seed under a profile: SHAKE256(TAG ‖ 0^8 ‖ b ‖ adrs(0, 0, KEYS) ‖ S), 74 bytes.</summary>
+    /// <summary>P and SK.prf of a seed under a profile: SHAKE256(TAG ‖ 0^8 ‖ b ‖ adrs(0, 0, KEYS) ‖ S), 52 bytes.</summary>
     internal static void DeriveKeys(ReadOnlySpan<byte> seed, int b, Span<byte> p, Span<byte> prf)
     {
         Span<byte> input = stackalloc byte[Tag.Length + TagPadding + 1 + AddressSize + LeanSphincsN20.SeedSize];

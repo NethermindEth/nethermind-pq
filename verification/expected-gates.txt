@@ -1,0 +1,163 @@
+Height-scalar [verified] LeanSphincsN20Core::Height(int)
+LeanSphincsProof.Height.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.Height.contract Extracted.program 0
+'LeanSphincsProof.Height.correctness' depends on axioms: [propext, Quot.sound]
+
+LayerOffset-scalar [verified] LeanSphincsN20Core::LayerOffset(int)
+LeanSphincsProof.LayerOffset.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.LayerOffset.contract Extracted.program 0
+'LeanSphincsProof.LayerOffset.correctness' depends on axioms: [propext, Quot.sound]
+
+PositionTree-scalar [verified] LeanSphincsN20Core::PositionTree(uint,int)
+LeanSphincsProof.PositionTree.correctness : ∀ (memory : CIL.Safety.Memory) (index layer : BitVec 32),
+  Eq
+    (CIL.Safety.invoke Extracted.program 32 0
+      (List.cons (CIL.Safety.Value.scalar (CIL.Value.i32 index))
+        (List.cons (CIL.Safety.Value.scalar (CIL.Value.i32 layer)) List.nil))
+      memory)
+    (Except.ok
+      { fst := memory,
+        snd :=
+          List.cons (CIL.Safety.Value.scalar (CIL.Value.i64 (LeanSphincsProof.positionTree index layer))) List.nil })
+'LeanSphincsProof.PositionTree.correctness' depends on axioms: [propext, Quot.sound]
+
+PositionLeaf-scalar [verified] LeanSphincsN20Core::PositionLeaf(uint,int)
+LeanSphincsProof.PositionLeaf.correctness : ∀ (memory : CIL.Safety.Memory) (index layer : BitVec 32),
+  Eq
+    (CIL.Safety.invoke Extracted.program 32 0
+      (List.cons (CIL.Safety.Value.scalar (CIL.Value.i32 index))
+        (List.cons (CIL.Safety.Value.scalar (CIL.Value.i32 layer)) List.nil))
+      memory)
+    (Except.ok
+      { fst := memory,
+        snd :=
+          List.cons (CIL.Safety.Value.scalar (CIL.Value.i32 (LeanSphincsProof.positionLeaf index layer))) List.nil })
+'LeanSphincsProof.PositionLeaf.correctness' depends on axioms: [propext, Quot.sound]
+
+WriteBigEndian-scalar [verified] LeanSphincsN20Core::WriteBigEndian(System.Span`1<System.Byte>,ulong,int)
+LeanSphincsProof.WriteBigEndian.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.writeBigEndianContract Extracted.program
+  LeanSphincsProof.WriteBigEndian.writeBigEndian
+'LeanSphincsProof.WriteBigEndian.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+Digits-scalar [verified] LeanSphincsN20Core::Digits(System.ReadOnlySpan`1<System.Byte>,System.Span`1<int>)
+LeanSphincsProof.Digits.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.digitsContract Extracted.program LeanSphincsProof.Digits.digitsMethod
+'LeanSphincsProof.Digits.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+SplitDigest-scalar [verified] LeanSphincsN20Core::SplitDigest(System.ReadOnlySpan`1<System.Byte>,System.Span`1<int>)
+LeanSphincsProof.SplitDigest.correctness : ∀ (initial : CIL.Safety.Memory) (hash indices : CIL.Safety.SpanView) (bytes : List (BitVec 8))
+  (base : CIL.Safety.Reference),
+  CIL.Safety.Memory.WellFormed initial →
+    Eq (CIL.Safety.SpanView.validate hash initial) (Except.ok Unit.unit) →
+      Eq (CIL.Safety.SpanView.writable hash) Bool.false →
+        CIL.Safety.SpanContents initial hash 1 bytes →
+          LE.le 27 (List.length bytes) →
+            Eq (CIL.Safety.SpanView.validate indices initial) (Except.ok Unit.unit) →
+              Eq (CIL.Safety.SpanView.width indices) 4 →
+                Eq (CIL.Safety.SpanView.writable indices) Bool.true →
+                  Eq (CIL.Safety.SpanView.reference indices) (CIL.Safety.ManagedReference.address base) →
+                    LE.le 17 (CIL.Safety.SpanView.length indices) →
+                      CIL.Safety.Writable initial base 4 0 17 →
+                        CIL.Safety.SpanApart hash { fst := base, snd := HMul.hMul 4 17 } →
+                          Exists fun fuel =>
+                            Exists fun final =>
+                              And
+                                (Eq
+                                  (CIL.Safety.invoke Extracted.program fuel 0
+                                    (List.cons (CIL.Safety.Value.bufferSpan hash)
+                                      (List.cons (CIL.Safety.Value.bufferSpan indices) List.nil))
+                                    initial)
+                                  (Except.ok
+                                    { fst := final,
+                                      snd :=
+                                        List.cons
+                                          (CIL.Safety.Value.scalar (CIL.Value.i32 (LeanSphincsProof.leafIndex bytes)))
+                                          List.nil }))
+                                (And (CIL.Safety.Contents final base 4 (LeanSphincsProof.forsIndices bytes 17))
+                                  (CIL.Safety.Confined (List.cons { fst := base, snd := HMul.hMul 4 17 } List.nil)
+                                    initial final))
+'LeanSphincsProof.SplitDigest.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+WriteAddress-scalar [verified] LeanSphincsN20Core::WriteAddress(System.Span`1<System.Byte>,int,ulong,int,uint,uint,uint)
+LeanSphincsProof.WriteAddress.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.writeAddressContract Extracted.program
+  LeanSphincsProof.WriteAddress.writeAddress
+'LeanSphincsProof.WriteAddress.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+WriteDigestInput-scalar [verified] LeanSphincsN20Core::WriteDigestInput(System.Span`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>)
+LeanSphincsProof.WriteDigestInput.correctness : ∀ (memory : CIL.Safety.Memory) (input r p root message : CIL.Safety.SpanView) (base rb pb ob mb : CIL.Safety.Reference)
+  (rs ps os ms : List (BitVec 8)),
+  CIL.Safety.Memory.WellFormed memory →
+    CIL.Safety.StaticWorldValid
+        (List.map (fun x => CIL.Extraction.StaticFieldSite.descriptor (Prod.snd x)) Extracted.method1StaticFields)
+        memory →
+      Eq (CIL.Safety.SpanView.validate input memory) (Except.ok Unit.unit) →
+        Eq (CIL.Safety.SpanView.width input) 1 →
+          Eq (CIL.Safety.SpanView.writable input) Bool.true →
+            Eq (CIL.Safety.SpanView.reference input) (CIL.Safety.ManagedReference.address base) →
+              LE.le 120 (CIL.Safety.SpanView.length input) →
+                Eq (CIL.Safety.access memory base 120 1 Bool.true) (Except.ok Unit.unit) →
+                  LeanSphincsProof.Source memory r rb 20 rs base 120 →
+                    LeanSphincsProof.Source memory p pb 20 ps base 120 →
+                      LeanSphincsProof.Source memory root ob 20 os base 120 →
+                        LeanSphincsProof.Source memory message mb 40 ms base 120 →
+                          Exists fun fuel =>
+                            Exists fun final =>
+                              Exists fun values =>
+                                And
+                                  (Eq
+                                    (CIL.Safety.invoke Extracted.program fuel 0
+                                      (List.cons (CIL.Safety.Value.bufferSpan input)
+                                        (List.cons (CIL.Safety.Value.bufferSpan r)
+                                          (List.cons (CIL.Safety.Value.bufferSpan p)
+                                            (List.cons (CIL.Safety.Value.bufferSpan root)
+                                              (List.cons (CIL.Safety.Value.bufferSpan message) List.nil)))))
+                                      memory)
+                                    (Except.ok { fst := final, snd := values }))
+                                  (And (Eq values List.nil)
+                                    (And
+                                      (CIL.Safety.Contents final base 1 (LeanSphincsProof.digestInputBytes rs ps os ms))
+                                      (CIL.Safety.Confined (List.cons { fst := base, snd := HMul.hMul 1 120 } List.nil)
+                                        memory final)))
+'LeanSphincsProof.WriteDigestInput.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+Th-scalar [verified-assuming] LeanSphincsN20Core::Th(System.ReadOnlySpan`1<System.Byte>,int,System.Span`1<System.Byte>)
+  assuming Nethermind.PQ, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null::System.Void Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
+LeanSphincsProof.Th.correctness : CIL.Safety.HoldsGiven Extracted.program Extracted.ImportsHold fun linked =>
+  CIL.Safety.MethodContract.Holds (LeanSphincsProof.thContract (LeanSphincsProof.hashDescriptors linked)) linked
+    LeanSphincsProof.Th.th
+'LeanSphincsProof.Th.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+Climb-scalar [verified-assuming] LeanSphincsN20Core::Climb(System.Span`1<System.Byte>,int,ulong,int,uint,uint,System.ReadOnlySpan`1<System.Byte>,int,System.Span`1<System.Byte>)
+  assuming Nethermind.PQ, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null::System.Void Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
+LeanSphincsProof.Climb.correctness : CIL.Safety.HoldsGiven Extracted.program Extracted.ImportsHold fun linked =>
+  CIL.Safety.MethodContract.Holds (LeanSphincsProof.withHashStatics linked LeanSphincsProof.climbContract) linked
+    LeanSphincsProof.Climb.climb
+'LeanSphincsProof.Climb.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+ForsPublicKey-scalar [verified-assuming] LeanSphincsN20Core::ForsPublicKey(System.Span`1<System.Byte>,ulong,uint,System.ReadOnlySpan`1<int>,System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
+  assuming Nethermind.PQ, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null::System.Void Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
+LeanSphincsProof.ForsPublicKey.correctness : CIL.Safety.HoldsGiven Extracted.program Extracted.ImportsHold fun linked =>
+  CIL.Safety.MethodContract.Holds (LeanSphincsProof.withHashStatics linked LeanSphincsProof.forsContract) linked
+    LeanSphincsProof.ForsPublicKey.fors
+'LeanSphincsProof.ForsPublicKey.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+WotsPublicKey-scalar [verified-assuming] LeanSphincsN20Core::WotsPublicKey(System.Span`1<System.Byte>,int,ulong,uint,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
+  assuming Nethermind.PQ, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null::System.Void Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
+LeanSphincsProof.WotsPublicKey.correctness : CIL.Safety.HoldsGiven Extracted.program Extracted.ImportsHold fun linked =>
+  CIL.Safety.MethodContract.Holds (LeanSphincsProof.withHashStatics linked LeanSphincsProof.wotsContract) linked
+    LeanSphincsProof.WotsPublicKey.wots
+'LeanSphincsProof.WotsPublicKey.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+Verify-scalar [verified-assuming] LeanSphincsN20Core::Verify(System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>,System.ReadOnlySpan`1<System.Byte>)
+  assuming Nethermind.PQ, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null::System.Void Nethermind.PQ.Hashing.Keccak::Keccak256(System.ReadOnlySpan`1<System.Byte>,System.Span`1<System.Byte>)
+LeanSphincsProof.Verify.correctness : CIL.Safety.HoldsGiven Extracted.program Extracted.ImportsHold fun linked =>
+  CIL.Safety.MethodContract.Holds
+    (LeanSphincsProof.withHashStatics linked
+      (have __src := LeanSphincsProof.Verify.verifyContract LeanSphincsProof.Verify.digestContextDescriptors;
+      { args := CIL.Safety.MethodContract.args __src, results := CIL.Safety.MethodContract.results __src,
+        pre := CIL.Safety.MethodContract.pre __src, footprint := CIL.Safety.MethodContract.footprint __src,
+        post := fun c x x_1 ok =>
+          Eq ok
+            (leanSphincs.Spec.verify
+              (List.map (fun x => Nat.toUInt8 (BitVec.toNat x)) (LeanSphincsProof.Verify.VerifyCall.pk c))
+              (List.map (fun x => Nat.toUInt8 (BitVec.toNat x)) (LeanSphincsProof.Verify.VerifyCall.m c))
+              (List.map (fun x => Nat.toUInt8 (BitVec.toNat x)) (LeanSphincsProof.Verify.VerifyCall.sig c))) }))
+    linked LeanSphincsProof.Verify.verify
+'LeanSphincsProof.Verify.correctness' depends on axioms: [propext, Classical.choice, Quot.sound]

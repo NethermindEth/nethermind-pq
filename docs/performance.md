@@ -73,6 +73,18 @@ The same kernels on other instruction sets, on this machine:
 
 With AVX2 only, eight Keccak states are two calls for four states. XKCP's code for four states in AVX2 registers, compiled for a processor without AVX-512, takes 0.254 µs for four states in its fastest form (6 rounds written out) and 0.318 µs in its default form (12 rounds). That is 0.508 µs and 0.636 µs for eight states; this library takes 0.512 µs, which is the same within the scatter of the measurements as the fastest form.
 
+## ML-DSA-44 (FIPS 204)
+
+The `MlDsa44` benchmark verifies a 32-byte message with empty context and includes public key
+decoding in both implementations. Measured on 21 December 2026 on Windows x64, Ryzen 9 9950X3D,
+AVX-512, one thread pinned to logical processor 8, tiered compilation disabled. Values are the
+fastest warm round of 21 in microseconds per verification.
+
+| Runtime | Nethermind.PQ | BouncyCastle 2.7.0 |
+|---|---:|---:|
+| .NET 10.0.16 | 28.64 | 63.21 |
+| .NET 11.0.1 | 27.36 | 61.89 |
+
 ## SLH-DSA (FIPS 205)
 
 Key generation and signing in milliseconds, verification in microseconds; one thread. "×" is how many times faster this library is than the column on its left. Signing is deterministic in every column.
@@ -139,12 +151,28 @@ With all threads, and verification in batches (this library only; microseconds p
 
 A batch on one thread costs 16 to 41% less per signature than single verifications. Key generation of the "f" sets is one small tree and is not divided among threads.
 
-## leanSPHINCS
+## leanXMSS
 
-The December 6 measurements predate [leanSPHINCS with 20-byte hash values](design.md#leansphincs).
-The standard profile benchmark measures key generation, signing and verification. Both thread counts sign
-the same 64 messages. The benchmark checks the signatures for equality and validity before timing and
-reports the mean signing time per message.
+The height-32 scheme in [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss/tree/3b90ffe0b12ca3686240cb4024d1c30a3e7bc345),
+with a pruned key (`b = 10`). Times in microseconds on a Ryzen 9 9950X3D, Windows x64, AVX-512, one thread
+on logical processor 8, Release with tiered compilation disabled. The `LeanXmss` benchmark reports the mean
+over 512 distinct leaves for signing and the best of 21 rounds for the other rows. A batch uses a shared message.
+
+| Operation | .NET 10.0.16 | .NET 11.0.1 |
+|---|---:|---:|
+| Generate a key for 1,024 leaves | 10,990 | 11,161 |
+| Sign | 2,227 | 2,253 |
+| Verify | 11.46 | 10.55 |
+| Verify 64 signatures, total | 295.18 | 290.18 |
+
+## leanSPHINCS n = 20
+
+The Standard profile benchmark uses 64 different messages and checks every signature before timing.
+On a Ryzen 9 9950X3D, Windows x64, .NET 11.0.1 Release with AVX-512, a short run measured 19.54 ms
+for key generation and 3.38 ms per signature (mean of 64) on one thread. Verification took 151.7 µs
+with the scalar reference and 46.5 µs with `LeanSphincsN20.Verify`. A `VerifyBatch` call on 64 signatures
+took 2.10 ms on one thread (32.8 µs per signature) and 0.58 ms with a limit of 12 threads. The benchmark
+prints the time for the whole batch. These timings exclude the transaction envelope and gas accounting.
 
 ```powershell
 dotnet run --project benchmarks/Nethermind.PQ.Benchmarks -c Release -- --group LeanSphincsN20
@@ -166,26 +194,22 @@ Signing is the mean over 64 random messages here and over 256 there; the message
 
 ## leanVM aggregate verification
 
-The [protocol 13 fixtures](https://github.com/NethermindEth/nethermind-pq/tree/b9778e1eca9b7435718b28b5d3e2067fe40c879b/tests/Nethermind.PQ.Tests/Data)
-from [leanVM at 029b584a](https://github.com/leanEthereum/leanVM/tree/029b584a0d74aa62dd1868b7aabda2a5ed406f16)
-were measured on 18 December 2026 on Windows x64, Ryzen 9 9950X3D, using
-`--group LeanVm --no-native` with `NETHERMIND_PQ_BENCH_PROCESSOR=8` and `DOTNET_TieredCompilation=0`.
-The table shows the fastest of 21 warm rounds for each of those aggregates. One-time loading and
-validation of the aggregation program allocated another 93,682,424 bytes on .NET 11.
+The [protocol 13 fixtures](../tests/Nethermind.PQ.Tests/Data) from
+[leanVM bindings-v0.26.0](https://github.com/leanEthereum/leanVM/tree/5693a0f899bf77f02e59c567e88c8ac22302555a)
+were measured on 21 December 2026 on Windows x64, Ryzen 9 9950X3D, using
+`--group LeanVm --require-native` with `NETHERMIND_PQ_BENCH_PROCESSOR=8`, `DOTNET_TieredCompilation=0`
+and `LEANVM_TIER=base`. Each time is the fastest of 21 warm rounds for that aggregate.
 
-| Aggregate | Proof size | .NET 11.0.1 | .NET 10.0.16 | Allocated (.NET 11) |
-|---|---:|---:|---:|---:|
-| Leaf, 3 leanSPHINCS claims | 197,464 B | 3.78 ms | 3.77 ms | 1,129,312 B |
-| Node over that leaf and a 2-claim leanXMSS leaf | 218,104 B | 6.41 ms | 6.47 ms | 1,187,944 B |
+| Aggregate | Proof size | .NET 11.0.1 | .NET 10.0.16 | Rust via .NET 11 | Allocated (.NET 11) |
+|---|---:|---:|---:|---:|---:|
+| Leaf, 3 leanSPHINCS claims | 197,464 B | 3.83 ms | 3.86 ms | 11.37 ms | 1,129,312 B |
+| Node over that leaf and a 2-claim leanXMSS leaf | 219,096 B | 6.50 ms | 6.46 ms | 14.75 ms | 1,187,944 B |
 
-In a separate Linux x64 container on the same host, .NET 11.0.0 took 4.27 ms and 7.11 ms.
-The Rust C bindings built in release mode with `LEANVM_TIER=base` at run time took 11.44 ms
-and 14.33 ms. A leaf defers the all-zero bytecode point and reads its first word. A recursive
-node evaluates the bytecode a second time at the deferred point.
-
-The [0.26.0 generator](../benchmarks/native/leanvm_bench.rs) uses leanXMSS pruning levels 0 and 1.
-The leaf proof is unchanged. The new recursive proof is 219,096 bytes. The node timings above apply
-to the earlier 218,104-byte proof.
+The Rust column uses the `win-x64` DLL from [Ethereum.LeanPq 0.26.0](https://www.nuget.org/packages/Ethereum.LeanPq/0.26.0).
+Its [release configuration](https://github.com/leanEthereum/leanVM/blob/5693a0f899bf77f02e59c567e88c8ac22302555a/bindings/.cargo/config.toml)
+targets `x86-64` with `+avx2,+pclmulqdq`. A host-specific build can give different timings.
+One-time program preparation allocated 93,688,648 bytes on .NET 11. A leaf defers the all-zero bytecode
+point and reads its first word. A recursive node evaluates the bytecode a second time at the deferred point.
 
 ## LMS and HSS (RFC 8554)
 
@@ -307,6 +331,6 @@ Two scripts download, build and run them. They write only inside the repository,
 - **LMS and HSS**: `cisco/hash-sigs` at `77688282cbfc0070f5355efeae8d2ea2f57b9168`, its build for one thread, SHA-256 from the `libcrypto` of OpenSSL 3.5.7. Timing program: `benchmarks/native/lms_bench.c`.
 - **XMSS**: `XMSS/xmss-reference` at `171ccbd26f098542a67eb5d2b128281c80bd71a6`, `xmss_core_fast.c`, SHA-256 from the same `libcrypto`. Timing program: `benchmarks/native/xmss_bench.c`.
 - **leanSig**: `leanEthereum/leanSig` at `c08a3bae74b0d85379cab72dcbefa4091546ecbb`, the instantiation `SIGAbortingTargetSumLifetime32Dim46Base8`. Timing program: `benchmarks/native/leansig_bench.rs`; one thread is `RAYON_NUM_THREADS=1`.
-- **leanVM aggregates** use `leanEthereum/leanVM` at `5693a0f899bf77f02e59c567e88c8ac22302555a`. Build the optional C bindings (ABI 5) in its `bindings` directory with `cargo build --release --locked -p lean-pq-native`. Place the resulting shared library beside the test or benchmark executable to enable comparisons. The bindings require AVX2 and PCLMULQDQ on x64 and AES/PMULL on Windows Arm64. If a required feature is unavailable, the managed benchmark runs alone unless `--require-native` is set. Only malformed aggregates and rejected claims count as negative results. Other native errors stop the comparison. The generator and reproduction steps are in `benchmarks/native/leanvm_bench.rs`.
+- **leanVM aggregates** use `leanEthereum/leanVM` at `5693a0f899bf77f02e59c567e88c8ac22302555a`. Tests reference `Ethereum.LeanPq` 0.26.0. For benchmarks, place the matching shared library (ABI 5) from the package beside the benchmark executable or on the library search path. To rebuild it, run `cargo build --release --locked -p lean-pq-native` in the upstream `bindings` directory. The bindings require AVX2 and PCLMULQDQ on x64 and AES/PMULL on Windows Arm64. If a required feature is unavailable, the managed benchmark runs alone unless `--require-native` is set. Only malformed aggregates and rejected claims count as negative results. Other native errors stop the comparison. The generator and reproduction steps are in `benchmarks/native/leanvm_bench.rs`.
 
 What the scripts printed is in `artifacts/native-references.txt` and `artifacts/native-references-x86-64-v3.txt` (the folder is not in git).

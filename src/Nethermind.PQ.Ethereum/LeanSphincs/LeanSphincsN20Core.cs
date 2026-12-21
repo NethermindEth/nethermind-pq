@@ -7,7 +7,7 @@ namespace Nethermind.PQ.Ethereum.LeanSphincs;
 /// </summary>
 /// <remarks>
 /// Every method follows the definition of the same name in formal/Scheme/Spec.lean of ethereum/lean-sphincs (commit
-/// b8baf1b). Verification is written over spans only, with one hash input buffer that holds P ‖ ADRS ‖ payload, so
+/// d06a1ad). Verification is written over spans only, with one hash input buffer that holds P ‖ ADRS ‖ payload, so
 /// that it can be extracted and proved; key generation and signing hash eight inputs at a time
 /// (<see cref="LeanSphincsN20Signer"/>).
 /// </remarks>

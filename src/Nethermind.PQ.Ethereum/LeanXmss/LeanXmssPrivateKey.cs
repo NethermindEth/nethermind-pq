@@ -26,8 +26,11 @@ public sealed class LeanXmssPrivateKey : IDisposable
     private TreeLevels? _lower;
     private uint _block;
 
+    /// <summary>The original pruning parameter b, in index bits. Save it with the seed for restoration.</summary>
+    public int IndexBits { get; }
+
     /// <summary>The last leaf belonging to this key, inclusive.</summary>
-    public uint FinalIndex { get; }
+    public uint FinalIndex => (uint)((1L << IndexBits) - 1);
 
     /// <summary>The 40-byte public key, public parameter followed by root.</summary>
     public ReadOnlySpan<byte> PublicKey => _publicKey;
@@ -42,7 +45,7 @@ public sealed class LeanXmssPrivateKey : IDisposable
         ArgumentOutOfRangeException.ThrowIfGreaterThan(b, Height);
         ArgumentOutOfRangeException.ThrowIfNegative(firstUnusedIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(firstUnusedIndex, 1L << b);
-        FinalIndex = (uint)((1L << b) - 1);
+        IndexBits = b;
         _lastIndex = firstUnusedIndex - 1;
         _seed = seed.ToArray();
         try

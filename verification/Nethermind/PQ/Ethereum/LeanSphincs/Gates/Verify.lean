@@ -3,6 +3,7 @@ import Nethermind.PQ.Ethereum.LeanSphincs.Wots
 import Nethermind.PQ.Ethereum.LeanSphincs.Fors
 import Nethermind.PQ.Ethereum.LeanSphincs.Digest
 import Nethermind.PQ.Ethereum.LeanSphincs.Positions
+import Nethermind.PQ.Ethereum.LeanSphincs.Refinement
 open CIL.Safety
 open CIL (W32 W64)
 namespace LeanSphincsProof.Verify
@@ -1353,7 +1354,9 @@ theorem verify_runs (c : VerifyCall) (memory : Memory)
         storeLocal_bytes_access st nodeAccF⟩
 
 theorem correctness : HoldsGiven Extracted.program Extracted.ImportsHold
-    (fun linked => (withHashStatics linked (verifyContract digestContextDescriptors)).Holds linked verify) := by
+    (fun linked => (withHashStatics linked { verifyContract digestContextDescriptors with
+      post := fun c _ _ ok => ok = leanSphincs.Spec.verify (c.pk.map (·.toNat.toUInt8))
+        (c.m.map (·.toNat.toUInt8)) (c.sig.map (·.toNat.toUInt8)) }).Holds linked verify) := by
   rintro linked ⟨rest, rfl⟩ keccak
   have forsHolds := fors_holds _ ⟨rest, rfl⟩ keccak
   have wotsHolds := wots_holds _ ⟨rest, rfl⟩ keccak
@@ -1371,7 +1374,8 @@ theorem correctness : HoldsGiven Extracted.program Extracted.ImportsHold
   obtain ⟨fuel, final, values, ran, framed, out, rfl, post⟩ :=
     verify_runs c memory permitted rest found hashWorld wdHolds splitHolds treeHolds leafHolds heightHolds offsetHolds forsHolds
       wotsHolds climbHolds keccakHolds
-  exact MethodContract.Holds.intro final out ⟨fuel, ran⟩ framed post
+  exact MethodContract.Holds.intro final out ⟨fuel, ran⟩ framed
+    (Eq.trans post (verify_eq c.pk c.m c.sig))
 
 #print axioms correctness
 

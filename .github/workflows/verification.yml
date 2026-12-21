@@ -65,7 +65,8 @@ jobs:
           dotnet-version: ${{ env.PROOF_SDK }}
 
       # Without this, global.json's roll-forward would let a preinstalled SDK build the assembly.
-      - name: Pin the SDK
+      - &pin-sdk
+        name: Pin the SDK
         run: |
           jq --arg sdk "$PROOF_SDK" '.sdk.version = $sdk | .sdk.rollForward = "disable"' global.json > "$RUNNER_TEMP/global.json"
           mv "$RUNNER_TEMP/global.json" global.json
@@ -100,6 +101,15 @@ jobs:
             cmp "src/Nethermind.PQ.Ethereum/bin/Release/net11.0/$assembly.dll" \
               "tests/Nethermind.PQ.Tests/bin/Release/net11.0/$assembly.dll"
           done
+
+      - name: Check the release packages against the gate assemblies
+        run: |
+          for project in Nethermind.PQ Nethermind.PQ.Ethereum; do
+            dotnet pack "src/$project/$project.csproj" -c Release -warnaserror -p:ContinuousIntegrationBuild=true \
+              --artifacts-path "$RUNNER_TEMP/pack" -o verification/artifacts/packages
+          done
+          cd verification
+          dotnet run --file check-packages.cs | tee artifacts/packages.log
 
       - name: Cache Lean toolchain
         uses: actions/cache@v5
@@ -162,10 +172,24 @@ jobs:
         working-directory: verification
         run: |
           mkdir -p artifacts
-          leancil gates gates.json 2>&1 | tee artifacts/gates.log
+          leancil gates gates.json --results artifacts/results.json 2>&1 | tee artifacts/gates.log
+          dotnet run --file check-gates.cs
 
       - name: Check the committed contract
         run: scripts/check-committed.sh verification/contracts
+
+      - name: Upload verification records
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-records-${{ github.run_attempt }}
+          path: |
+            verification/artifacts/results.json
+            verification/artifacts/gate-statements.txt
+            verification/artifacts/gates.log
+            verification/artifacts/packages.log
+            verification/artifacts/gates/*/*/production/verified.json
+          retention-days: 14
 
       - name: Upload gate artifacts
         if: failure()
@@ -178,3 +202,57 @@ jobs:
             verification/contracts
           if-no-files-found: ignore
           retention-days: 14
+
+  tests:
+    name: Quick suite (${{ matrix.framework }}, ${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        framework: [net10.0, net11.0]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            ${{ env.PROOF_SDK }}
+
+      - *pin-sdk
+
+      - name: Test every group and check the Keccak dispatch paths
+        env:
+          TFM: ${{ matrix.framework }}
+        run: |
+          dotnet build tests/Nethermind.PQ.Tests -c Release -warnaserror -p:NethermindPQTestTargetFramework="$TFM" \
+            -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
+          tests="tests/Nethermind.PQ.Tests/bin/Release/$TFM/Nethermind.PQ.Tests.dll"
+          check_paths() {
+            local log="$1" width="$2"
+            grep -Eq "Keccak states per instruction: $width$" "$log"
+            for group in Keccak KeccakSingle LeanSphincsN20 LeanVm; do
+              grep -Eq "^$group: [1-9]" "$log"
+            done
+          }
+
+          dotnet "$tests" --quick --require-native | tee "$RUNNER_TEMP/quick.log"
+          for group in Sha2 Primitives Lms Xmss SlhDsa MlDsa44 LeanXmss LeanSig ProofFrame Readme; do
+            grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/quick.log"
+          done
+
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+            check_paths "$RUNNER_TEMP/quick.log" 2
+          else
+            check_paths "$RUNNER_TEMP/quick.log" '[48]'
+            DOTNET_EnableAVX512=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20|LeanVm' \
+              | tee "$RUNNER_TEMP/avx2.log"
+            check_paths "$RUNNER_TEMP/avx2.log" 4
+          fi
+          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20|LeanVm' \
+            | tee "$RUNNER_TEMP/scalar.log"
+          check_paths "$RUNNER_TEMP/scalar.log" 1

@@ -4,7 +4,10 @@ verification/interface/**/*.lean text eol=lf
 *.br binary
 # Test vectors of other projects stay byte for byte as published: the tests compare their SHA-256.
 tests/Nethermind.PQ.Tests/Data/MlDsa44.txt text eol=lf
+tests/Nethermind.PQ.Tests/Data/Wycheproof/** text eol=lf
+tests/Nethermind.PQ.Tests/Data/LeanXmssSolidity.txt text eol=lf
 tests/Nethermind.PQ.Tests/Data/LeanXmssWrongSums.txt text eol=lf
 tests/Nethermind.PQ.Tests/Data/leanxmss_pop_chain_1.json text eol=lf
 *.bin binary
 tests/Nethermind.PQ.Tests/Data/SlhProofs.json text eol=lf
+tests/Nethermind.PQ.Tests/Data/mixed-signatures.json text eol=lf

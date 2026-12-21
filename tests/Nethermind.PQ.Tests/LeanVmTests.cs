@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Nethermind.PQ.Ethereum.LeanVm;
 using Nethermind.PQ.Ethereum.LeanXmss;
 
@@ -13,6 +14,7 @@ internal static class LeanVmTests
         Field();
         Bytecode();
         MerkleHashes();
+        WhirParameters();
         LeanVmAggregate.Prepare();
 
         byte[] proof = File.ReadAllBytes(Check.DataFile("LeanVmRoot.proof"));
@@ -53,9 +55,10 @@ internal static class LeanVmTests
         Check.True(!LeanVmReference.SupportsCpu(Architecture.Arm64, true, false, false, false), "Windows Arm64 requires PMULL");
         Check.True(LeanVmReference.SupportsCpu(Architecture.Arm64, true, false, false, true), "Windows Arm64 with PMULL");
 
-        bool native = LeanVmReference.Available(required: false);
+        bool native = LeanVmReference.Available(TestOptions.RequireNative);
         if (native) Check.True(LeanVmReference.Verify(proof, xmss, sphincs), "native accepts the root");
         else Console.WriteLine("  skipped native comparisons (lean_pq_native unavailable)");
+        ProgramBinding(proof, xmss, sphincs);
         Rejections(proof, xmss, sphincs, native);
         // A leaf at each log inverse rate, each its own query schedule; the bindings prove at rate 2 only.
         for (int rate = 1; rate <= 4; rate++)
@@ -85,6 +88,52 @@ internal static class LeanVmTests
             for (int i = 0; i < count; i++)
                 Check.True(outputs[i] == LeanVmHash.Hash(inputs.AsSpan(i * width, width)), $"Merkle row {i} of {count}, width {width}");
         }
+    }
+
+    private static void ProgramBinding(byte[] proof, byte[] xmss, byte[] sphincs)
+    {
+        // Keep the transcript bound to the pinned IV. A different IV would reject the proof before
+        // the verifier could compare the program's values at the bus point.
+        ulong[] words = AggregationGuest.ReadWords();
+        words[4 * (words.Length >> Layout.BusBits)] ^= 1; // First instruction's first operand.
+        LeanVmBytecode changed = LeanVmBytecode.Create(words.Length, i => words[i]) ?? throw new InvalidOperationException("a program");
+        Check.True(changed.FiatShamirIv != AggregationGuest.ExpectedIv, "the other program has a different IV");
+        Check.True(LeanVmAggregate.VerifySorted(changed, proof, LeanVmAggregate.EncodeClaims(xmss, nameof(xmss)),
+            LeanVmAggregate.EncodeClaims(sphincs, nameof(sphincs))) == LeanVmVerifierError.BytecodeValue, "the bus must open the pinned program");
+
+        LeanVmBytecode guest = AggregationGuest.Bytecode;
+        E[] deferred = MemoryMarshal.Cast<byte, E>(proof.AsSpan(0, DeferredBytes)).ToArray();
+        Check.True(deferred.AsSpan(0, deferred.Length - 1).ContainsAnyExcept(E.Zero), "the root defers a nonzero point");
+        foreach (bool zero in new[] { false, true })
+        {
+            if (zero)
+            {
+                Array.Clear(deferred);
+                deferred[^1] = new E(guest.FirstWord, 0);
+            }
+            Check.True(LeanVmAggregate.VerifyDeferred(guest, deferred) == LeanVmVerifierError.None, $"valid deferred value, zero point {zero}");
+            deferred[^1] += E.One;
+            Check.True(LeanVmAggregate.VerifyDeferred(guest, deferred) == LeanVmVerifierError.BytecodeValue, $"wrong deferred value, zero point {zero}");
+        }
+    }
+
+    private static void WhirParameters()
+    {
+        Check.Equal(17, Whir.QueryGrindingBits, "query grinding bits");
+        // WHIR_QUERIES in crates/verifier/src/whir.rs at 5693a0f8, one byte per count in declaration order.
+        List<byte> counts = [];
+        for (int rate = 1; rate <= 4; rate++)
+        for (int log = 16; log <= 30; log++)
+            foreach (int count in Whir.DeriveConfig(log, rate).QueryCounts)
+                counts.Add(checked((byte)count));
+        Check.Equal("7c0cd23a9dc6916ff5ecce1f8945862c0359e911a927576689ee92e827495c06",
+            Convert.ToHexStringLower(SHA256.HashData(CollectionsMarshal.AsSpan(counts))), "all 60 WHIR query schedules");
+
+        // Folding at one selects the second lane. The final polynomial X evaluates to one there.
+        Whir.VerifyFinalQuery([E.Zero, E.One], [E.One], [E.Zero, E.One], [new K(1)]);
+        LeanVmRejection error = Check.Throws<LeanVmRejection>(() =>
+            Whir.VerifyFinalQuery([E.Zero, E.Zero], [E.One], [E.Zero, E.One], [new K(1)]));
+        Check.True(error.Error == LeanVmVerifierError.WhirFinalQuery, "the folded query must match the final polynomial");
     }
 
     private static void Rejections(byte[] proof, byte[] xmss, byte[] sphincs, bool native)
@@ -142,6 +191,7 @@ internal static class LeanVmTests
             (14936, LeanVmVerifierError.BytecodeShare),
             (21080 - 24, LeanVmVerifierError.TableSumcheckTerminal),
             (21080, LeanVmVerifierError.KeccakProduct),
+            (23552, LeanVmVerifierError.KeccakLayer), // First layer's third value.
             (51680, LeanVmVerifierError.KeccakOpening),
             (53560, LeanVmVerifierError.GrindingNonce),
             (streamEnd - 24, LeanVmVerifierError.WhirTerminal),
@@ -160,16 +210,39 @@ internal static class LeanVmTests
         Check.True(!LeanVmAggregate.Verify(extended, xmss, sphincs, out LeanVmVerifierError leftover)
             && leftover == LeanVmVerifierError.StreamNotConsumed, "unused byte where the two cursors meet");
 
+        // A zero bus transcript satisfies every product relation, but its count root is zero.
+        byte[] zeroBus = (byte[])proof.Clone();
+        zeroBus.AsSpan(824).Clear();
+        Check.True(!LeanVmAggregate.Verify(zeroBus, xmss, sphincs, out LeanVmVerifierError busError)
+            && busError == LeanVmVerifierError.BusCountZero, $"zero count root, got {busError}");
+        if (native) Check.True(!LeanVmReference.Verify(zeroBus, xmss, sphincs), "native rejects the zero count root");
+
         byte[] malformed = new byte[DeferredBytes + 8 * 24];
         BinaryPrimitives.WriteUInt64LittleEndian(malformed.AsSpan(DeferredBytes), 1);
         BinaryPrimitives.WriteUInt64LittleEndian(malformed.AsSpan(RateOffset), 2);
-        foreach (int column in Enumerable.Range(0, 7))
+        void Announcement(int offset, ulong value, LeanVmVerifierError expected)
         {
-            Span<byte> word = malformed.AsSpan(DeferredBytes + column * 24, 8);
-            word.Fill(0xff);
-            Check.True(!LeanVmAggregate.Verify(malformed, xmss, sphincs, out LeanVmVerifierError error)
-                && error == LeanVmVerifierError.AnnouncedTableSizes, "unbounded table size");
-            BinaryPrimitives.WriteUInt64LittleEndian(word, 1);
+            Span<byte> word = malformed.AsSpan(offset, 8);
+            ulong previous = BinaryPrimitives.ReadUInt64LittleEndian(word);
+            BinaryPrimitives.WriteUInt64LittleEndian(word, value);
+            Check.True(!LeanVmAggregate.Verify(malformed, xmss, sphincs, out LeanVmVerifierError error) && error == expected,
+                $"announcement {value} at {offset} should fail with {expected}, got {error}");
+            if (native) Check.True(!LeanVmReference.Verify(malformed, xmss, sphincs), "native rejects this announcement");
+            BinaryPrimitives.WriteUInt64LittleEndian(word, previous);
+        }
+        // In-range announcements reach the stack bound or the end of this truncated proof.
+        Announcement(RateOffset, 0, LeanVmVerifierError.PcsInverseRate);
+        Announcement(RateOffset, 5, LeanVmVerifierError.PcsInverseRate);
+        Announcement(DeferredBytes, 0, LeanVmVerifierError.AnnouncedTableSizes);
+        Announcement(DeferredBytes, 1, LeanVmVerifierError.StreamExhausted);
+        Announcement(DeferredBytes, 30, LeanVmVerifierError.CommittedSize);
+        Announcement(DeferredBytes, 31, LeanVmVerifierError.AnnouncedTableSizes);
+        Announcement(DeferredBytes, ulong.MaxValue, LeanVmVerifierError.AnnouncedTableSizes);
+        for (int offset = DeferredBytes + 24; offset < RateOffset; offset += 24)
+        {
+            Announcement(offset, 1UL << 30, LeanVmVerifierError.CommittedSize);
+            Announcement(offset, (1UL << 30) + 1, LeanVmVerifierError.AnnouncedTableSizes);
+            Announcement(offset, ulong.MaxValue, LeanVmVerifierError.AnnouncedTableSizes);
         }
     }
 
