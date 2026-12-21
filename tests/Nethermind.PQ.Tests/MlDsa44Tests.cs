@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Nethermind.PQ.MlDsa;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
@@ -22,6 +23,8 @@ internal static class MlDsa44Tests
             Check.Equal(fields[1] == "1", valid, $"ACVP tcId {fields[0]}");
         }
 
+        Wycheproof();
+
         MLDsaParameters parameters = MLDsaParameters.ml_dsa_44;
         foreach (int length in new[] { 0, 1, 32, 40, 135, 136, 137, 1024 })
         {
@@ -37,6 +40,32 @@ internal static class MlDsa44Tests
             Check.True(!MlDsa44.Verify(pk, [..message, 0], [], signature));
             if (length == 32) Failures(pk, message, signature);
         }
+    }
+
+    private static void Wycheproof()
+    {
+        using JsonDocument data = JsonDocument.Parse(Check.ReadVerifiedData("Wycheproof/mldsa_44_verify_test.json",
+            "f70759c95146ff3057ae9708438f6e8d25ba822e3af11d2e87bb20d9a9c39d0e"));
+        int count = 0;
+        foreach (JsonElement group in data.RootElement.GetProperty("testGroups").EnumerateArray())
+        {
+            byte[] pk = Convert.FromHexString(group.GetProperty("publicKey").GetString().AsSpan());
+            foreach (JsonElement test in group.GetProperty("tests").EnumerateArray())
+            {
+                byte[] message = Convert.FromHexString(test.GetProperty("msg").GetString().AsSpan());
+                byte[] signature = Convert.FromHexString(test.GetProperty("sig").GetString().AsSpan());
+                byte[] context = test.TryGetProperty("ctx", out JsonElement ctx) ? Convert.FromHexString(ctx.GetString().AsSpan()) : [];
+                bool expected = test.GetProperty("result").GetString() switch
+                {
+                    "valid" => true,
+                    "invalid" => false,
+                    _ => throw new InvalidDataException()
+                };
+                Check.Equal(expected, MlDsa44.Verify(pk, message, context, signature), $"Wycheproof tcId {test.GetProperty("tcId")}");
+                count++;
+            }
+        }
+        Check.Equal(180, count);
     }
 
     private static void Failures(byte[] pk, byte[] message, byte[] signature)
@@ -69,8 +98,16 @@ internal static class MlDsa44Tests
         invalid[^83] = invalid[^84];
         Check.True(!MlDsa44.Verify(pk, message, [], invalid));
         invalid[^83] = signature[^83];
-        Check.True(invalid[^1] < 80);
+        Span<byte> hints = invalid.AsSpan(^84);
+        int end = hints[^1];
+        Check.True(end > hints[^2] && end < 80);
         invalid[^5] = 1;
         Check.True(!MlDsa44.Verify(pk, message, [], invalid));
+        invalid[^5] = 0;
+
+        // A repeated final index preserves the set of hints but violates strict ordering.
+        hints[end] = hints[end - 1];
+        hints[^1]++;
+        Check.True(!MlDsa44.Verify(pk, message, [], invalid), "duplicate hint in the final polynomial");
     }
 }

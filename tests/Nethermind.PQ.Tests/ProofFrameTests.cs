@@ -6,8 +6,11 @@ using System.Text.Json;
 using Nethermind.PQ.Ethereum;
 using Nethermind.PQ.Hashing;
 using Nethermind.PQ.MlDsa;
+using Nethermind.PQ.SlhDsa;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
+using Params = Nethermind.PQ.SlhDsa.SlhDsaParameters;
+using Slh = Nethermind.PQ.SlhDsa.SlhDsa;
 
 internal static class ProofFrameTests
 {
@@ -27,13 +30,24 @@ internal static class ProofFrameTests
         foreach (JsonElement entry in data.RootElement.EnumerateArray())
         {
             byte[] Bytes(string field) => Convert.FromHexString(entry.GetProperty(field).GetString()![2..]);
-            Verify verify = entry.GetProperty("parameterSet").GetString() switch
+            (Params Set, Verify Verify) test = entry.GetProperty("parameterSet").GetString() switch
             {
-                "SLH-DSA-SHAKE-256s" => ProofFrameVerifier.VerifySlhDsaShake256s,
-                "SLH-DSA-SHAKE-256f" => ProofFrameVerifier.VerifySlhDsaShake256f,
+                "SLH-DSA-SHAKE-256s" => (Params.Shake256s, ProofFrameVerifier.VerifySlhDsaShake256s),
+                "SLH-DSA-SHAKE-256f" => (Params.Shake256f, ProofFrameVerifier.VerifySlhDsaShake256f),
                 _ => throw new InvalidDataException()
             };
-            CheckProof(verify, Bytes("key"), Bytes("msg"), Bytes("proof"), 64);
+            CheckProof(test.Verify, Bytes("key"), Bytes("msg"), Bytes("proof"), test.Set.PublicKeySize);
+
+            // A valid signature over a wider claim must fail the frame's length check.
+            int n = test.Set.N;
+            byte[] seeds = Check.Bytes($"proof frame {test.Set.Name}", 3 * n);
+            using SlhDsaPrivateKey key = SlhDsaPrivateKey.FromSeeds(test.Set, seeds[..n], seeds[n..(2 * n)], seeds[(2 * n)..]);
+            byte[] message = Check.Bytes("challenge", 40), signature = new byte[test.Set.SignatureSize];
+            key.Sign(message, [], signature, deterministic: true);
+            Check.True(Slh.Verify(test.Set, key.PublicKey, message, [], signature));
+            byte[] commitment = new byte[32];
+            Keccak.Keccak256(key.PublicKey, commitment);
+            Check.True(!test.Verify(commitment, message, [..key.PublicKey, ..signature]));
         }
     }
 
@@ -78,6 +92,10 @@ internal static class ProofFrameTests
 
         byte[] direct = [..pk, ..Sign(msg)];
         CheckProof(ProofFrameVerifier.VerifyMlDsa44, key, msg, direct, pk.Length);
+        byte[] wide = Check.Bytes("challenge", 40), signature = Sign(wide);
+        Check.True(MlDsa44.Verify(pk, wide, [], signature));
+        Check.True(!ProofFrameVerifier.VerifyMlDsa44(key, wide, [..pk, ..signature]));
+
         Verify web = ProofFrameVerifier.VerifyMlDsa44WebAuthn;
         Check.True(!web(key, msg, direct));
 
@@ -96,6 +114,7 @@ internal static class ProofFrameTests
 
         byte[] proof = Assertion("webauthn.get", challenge);
         CheckProof(web, key, msg, proof, pk.Length);
+        Check.True(!web(key, wide, Assertion("webauthn.get", Base64Url.EncodeToString(wide))));
         Check.True(!ProofFrameVerifier.VerifyMlDsa44(key, msg, proof));
         Check.True(!web(key, msg, Assertion("webauthn.create", challenge)));
         Check.True(!web(key, msg, Assertion("webauthn.get", challenge + "=")));

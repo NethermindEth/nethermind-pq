@@ -74,6 +74,18 @@ The same kernels on other instruction sets, on this machine:
 
 With AVX2 only, eight Keccak states are two calls for four states. XKCP's code for four states in AVX2 registers, compiled for a processor without AVX-512, takes 0.254 µs for four states in its fastest form (6 rounds written out) and 0.318 µs in its default form (12 rounds). That is 0.508 µs and 0.636 µs for eight states; this library takes 0.512 µs, which is the same within the scatter of the measurements as the fastest form.
 
+## ML-DSA-44 (FIPS 204)
+
+The `MlDsa44` benchmark verifies a 32-byte message with empty context and includes public key
+decoding in both implementations. Measured on 21 December 2026 on Windows x64, Ryzen 9 9950X3D,
+AVX-512, one thread pinned to logical processor 8, tiered compilation disabled. Values are the
+fastest warm round of 21 in microseconds per verification.
+
+| Runtime | Nethermind.PQ | BouncyCastle 2.7.0 |
+|---|---:|---:|
+| .NET 10.0.16 | 28.64 | 63.21 |
+| .NET 11.0.1 | 27.36 | 61.89 |
+
 ## SLH-DSA (FIPS 205)
 
 Key generation and signing in milliseconds, verification in microseconds; one thread. "×" is how many times faster this library is than the column on its left. Signing is deterministic in every column.
