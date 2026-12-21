@@ -51,8 +51,12 @@ LeanXmss.VerifyBatch(publicKeys, xmssMessage, signatures, results);
 Choose `b` from 0 to 32. The key can sign at indices 0 through 2^b − 1. Generating the full tree (`b = 32`) hashes all 2^32 leaves.
 Use a fresh, independent random seed for each new key, including when increasing `b`.
 Never sign two messages with one index. Persist the next unused index before releasing a signature.
-Restore the same key with `FromSeed(b, seed, firstUnusedIndex)` using the original `b` and saved index.
-See [leanXMSS](docs/design.md#leanxmss) for the draft encoding and pruning rules.
+Save the original `b` from `key.IndexBits` and restore with `FromSeed(b, seed, firstUnusedIndex)`.
+
+This signer supports increasing leaf indices, including a single [EIP-8483](https://eips.ethereum.org/EIPS/eip-8483)
+registration proof. It cannot sign out of order as in [EIP-8530](https://eips.ethereum.org/EIPS/eip-8530)
+or exchange [EIP-8559](https://eips.ethereum.org/EIPS/eip-8559) used leaf ranges.
+See [encoding and pruning](docs/design.md#leanxmss) and [leanXMSS timings](docs/performance.md#leanxmss).
 
 The LMS and XMSS keys count their signatures themselves; `ExportState` gives what has to be stored.
 

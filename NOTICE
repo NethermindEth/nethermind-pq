@@ -19,6 +19,9 @@ Test data taken from other projects (tests only, not part of the packages):
 
 - Data/MlDsa44.txt contains the first group of ML-DSA-sigVer-FIPS204 from
   NIST ACVP-Server, commit c719d09ba78c58c8a2083f0967c23fafb2e088bc.
+- Data/Wycheproof/mldsa_44_verify_test.json is the unmodified ML-DSA-44
+  verification suite from https://github.com/C2SP/wycheproof, commit
+  20b256949ea8f21a11375619b1825027ca0668bd (Apache-2.0, see Data/Wycheproof/LICENSE).
 - Data/LmsAcvp.json and Data/SlhDsaAcvpSample.json are samples of the NIST
   ACVP-Server vectors (https://github.com/usnistgov/ACVP-Server, commit
   c719d09ba78c58c8a2083f0967c23fafb2e088bc).
@@ -41,9 +44,16 @@ Test data taken from other projects (tests only, not part of the packages):
 - The leanXMSS pruning vectors come from formal/Tests/Spec.lean and the
   cross-block signing vectors from evm/xmss.py in ethereum/lean-xmss
   at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345.
+- Data/LeanXmssSolidity.txt holds the 33 test_python_* cases from
+  evm/test/LeanXmss.t.sol in https://github.com/ethereum/lean-xmss
+  at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345 (MIT OR Apache-2.0).
+  Each row gives the name, expected result, public key, message and signature.
+- The b = 20 leanXMSS signing vector was generated with Ethereum.LeanPq 0.26.0
+  at https://github.com/leanEthereum/leanVM/tree/5693a0f899bf77f02e59c567e88c8ac22302555a.
 - Data/LeanXmssWrongSums.txt was generated using evm/xmss.py from
   https://github.com/ethereum/lean-xmss
-  at 627950c605b243fa4abbf5942ec8037e30951586.
+  at 627950c605b243fa4abbf5942ec8037e30951586. The digit sums and rejection
+  results also match evm/xmss.py at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345.
 - Data/LeanSphincsN20Vectors.txt contains the known answers from
   formal/Tests/Spec.lean, a zero-seed key and signature produced by
   evm/sphincs.py and the full-width WOTS counter case from evm/test/LeanSphincs.t.sol
