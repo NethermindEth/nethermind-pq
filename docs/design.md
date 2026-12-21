@@ -162,6 +162,12 @@ The [Lean specification](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e
 uses 20-byte hash values. The public key is the 20-byte public parameter P followed by the Merkle root.
 The signer and verifier frame the 40-byte message with `0x00 0x12` and the context `leanSPHINCS:160-v1`.
 
+Both `LeanSphincsN20.Verify` and `VerifyBatch` use the scalar reference when the Keccak vector width is one.
+With vectors, a single verification hashes eight FORS trees at a time and groups WOTS chains by step.
+A full batch group uses one signature per lane for the trees and packs active chains across all eight signatures.
+The batch takes concatenated keys and signatures and either one shared message or one message per result.
+Each of the 37 Solidity cases runs through the reference, the public verifier and each batch lane.
+
 - **Key generation.** The 32-byte seed and profile determine P and the secret used to derive the
   randomizer. The standard profile keeps the first 1,024 leaves of the top tree and derives ten surrogate
   siblings with SHAKE256. The automated profile keeps all 2^20 leaves. Changing the profile changes the key.

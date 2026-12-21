@@ -28,7 +28,15 @@ internal static class LeanSphincsN20Benchmarks
                 throw new InvalidOperationException($"Thread counts produced different signatures for message {i}.");
             Verify(i);
         }
-        int nextSign = 0, nextSignAll = 0, nextVerify = 0;
+        byte[] batchKeys = Enumerable.Repeat(publicKey, messages.Length).SelectMany(k => k).ToArray();
+        byte[] batchMessages = messages.SelectMany(m => m).ToArray(), batchSignatures = signatures.SelectMany(s => s).ToArray();
+        bool[] results = new bool[messages.Length];
+        void Batch(int threads)
+        {
+            LeanSphincsN20.VerifyBatch(batchKeys, batchMessages, batchSignatures, results, threads);
+            if (results.Contains(false)) throw new InvalidOperationException("A batch signature failed.");
+        }
+        int nextSign = 0, nextSignAll = 0, nextVerify = 0, nextScalar = 0;
 
         Bench.Header("leanSPHINCS n20 (ethereum/lean-sphincs), standard profile: microseconds per call", "one thread", $"{all} threads");
         Bench.Row("key generation",
@@ -37,6 +45,13 @@ internal static class LeanSphincsN20Benchmarks
         Bench.MeanRow($"signing (mean of {messages.Length})", messages.Length,
             () => key.Sign(messages[nextSign++ % messages.Length], scratch),
             () => key.Sign(messages[nextSignAll++ % messages.Length], scratch, all));
+        Bench.Row("scalar verification", () =>
+        {
+            int i = nextScalar++ % messages.Length;
+            if (!LeanSphincsN20Core.Verify(publicKey, messages[i], signatures[i]))
+                throw new InvalidOperationException($"Scalar verification failed for message {i}.");
+        }, null);
+        Bench.Row($"verification (batch of {messages.Length})", () => Batch(1), () => Batch(all));
         Bench.Row("verification", () => Verify(nextVerify++ % messages.Length), null);
     }
 }

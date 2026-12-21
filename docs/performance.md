@@ -165,12 +165,14 @@ over 512 distinct leaves for signing and the best of 21 rounds for the other row
 | Verify | 11.46 | 10.55 |
 | Verify 64 signatures, total | 295.18 | 290.18 |
 
-## leanSPHINCS
+## leanSPHINCS n = 20
 
-The December 6 measurements predate [leanSPHINCS with 20-byte hash values](design.md#leansphincs).
-The standard profile benchmark measures key generation, signing and verification. Both thread counts sign
-the same 64 messages. The benchmark checks the signatures for equality and validity before timing and
-reports the mean signing time per message.
+The Standard profile benchmark uses 64 different messages and checks every signature before timing.
+On a Ryzen 9 9950X3D, Windows x64, .NET 11.0.1 Release with AVX-512, a short run measured 19.54 ms
+for key generation and 3.38 ms per signature (mean of 64) on one thread. Verification took 151.7 µs
+with the scalar reference and 46.5 µs with `LeanSphincsN20.Verify`. A `VerifyBatch` call on 64 signatures
+took 2.10 ms on one thread (32.8 µs per signature) and 0.58 ms with a limit of 12 threads. The benchmark
+prints the time for the whole batch. These timings exclude the transaction envelope and gas accounting.
 
 ```powershell
 dotnet run --project benchmarks/Nethermind.PQ.Benchmarks -c Release -- --group LeanSphincsN20

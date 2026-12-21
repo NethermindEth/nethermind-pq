@@ -29,6 +29,7 @@ internal static class LeanSphincsN20Tests
         KeyGenerationParts();
         SpecVectors();
         PythonVector();
+        SolidityCases();
         Rejections();
         Failures();
         Parallelism();
@@ -131,6 +132,71 @@ internal static class LeanSphincsN20Tests
 
         Check.True(LeanSphincsN20.Verify(Vector("highPublicKey"), Message, Vector("highSignature")), "top leaf 2^20 - 1 verifies");
         Check.True(LeanSphincsN20.Verify(Vector("counterPublicKey"), Vector("counterMessage"), Vector("counterSignature")), "WOTS counter fedcc9c1 verifies");
+    }
+
+    private static void SolidityCases()
+    {
+        const int size = 2 * N + MessageSize + SignatureSize;
+        byte[] data = Check.ReadVerifiedData("LeanSphincsN20Solidity.bin",
+            "dd77e92a77e02f7891d705c8e9c8c0656ad4ac7c1c544c7a520e4e0a31b5c04a");
+        Check.Equal(37 * size, data.Length);
+        for (int i = 0; i < 37; i++)
+        {
+            ReadOnlySpan<byte> record = data.AsSpan(i * size, size);
+            ReadOnlySpan<byte> key = record[..(2 * N)];
+            ReadOnlySpan<byte> message = record.Slice(2 * N, MessageSize);
+            ReadOnlySpan<byte> signature = record[(2 * N + MessageSize)..];
+            Check.Equal(i < 10, LeanSphincsN20Core.Verify(key, message, signature), $"scalar Solidity case {i}");
+            Check.Equal(i < 10, LeanSphincsN20.Verify(key, message, signature), $"Solidity case {i}");
+        }
+        BatchCases(data);
+    }
+
+    private static void BatchCases(byte[] data)
+    {
+        const int count = 19, size = 2 * N + MessageSize + SignatureSize;
+        byte[] keys = new byte[count * 2 * N], messages = new byte[count * MessageSize], signatures = new byte[count * SignatureSize];
+        bool[] results = new bool[count], expected = new bool[count];
+
+        void Load(int k, int record)
+        {
+            ReadOnlySpan<byte> input = data.AsSpan(record * size, size);
+            input[..(2 * N)].CopyTo(keys.AsSpan(k * 2 * N));
+            input.Slice(2 * N, MessageSize).CopyTo(messages.AsSpan(k * MessageSize));
+            input[(2 * N + MessageSize)..].CopyTo(signatures.AsSpan(k * SignatureSize));
+            expected[k] = record < 10;
+        }
+
+        void VerifyCases(int length, bool shared = false, int threads = 1)
+        {
+            for (int k = 0; k < length; k++) results[k] = !expected[k];
+            LeanSphincsN20.VerifyBatch(keys.AsSpan(0, length * 2 * N), messages.AsSpan(0, (shared ? 1 : length) * MessageSize),
+                signatures.AsSpan(0, length * SignatureSize), results.AsSpan(0, length), threads);
+            for (int k = 0; k < length; k++) Check.Equal(expected[k], results[k], $"batch of {length}, lane {k}");
+        }
+
+        // Rotate each case through every lane, including all-valid and all-invalid groups.
+        for (int i = 0; i < data.Length / size; i++)
+        {
+            for (int k = 0; k < 8; k++) Load(k, (i + k) % (data.Length / size));
+            VerifyCases(8);
+        }
+        for (int k = 0; k < count; k++) Load(k, k % 10);
+        for (int length = 0; length <= count; length++) VerifyCases(length);
+        VerifyCases(count, threads: 2);
+        for (int k = 0; k < count; k++) Load(k, 0);
+        for (int k = 1; k < count; k += 2)
+        {
+            signatures[(k + 1) * SignatureSize - 1] ^= 1;
+            expected[k] = LeanSphincsN20Core.Verify(keys.AsSpan(k * 2 * N, 2 * N), messages.AsSpan(0, MessageSize),
+                signatures.AsSpan(k * SignatureSize, SignatureSize));
+            Check.True(!expected[k], "changed authentication path");
+        }
+        VerifyCases(count, shared: true);
+        VerifyCases(count, shared: true, threads: 0);
+        Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys[..^1], messages, signatures, results), "short batch keys");
+        Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, messages[..^1], signatures, results), "short batch messages");
+        Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, messages, signatures[..^1], results), "short batch signatures");
     }
 
     /// <summary>A key and a signature of evm/sphincs.py: the seed 0^32, the standard profile, the message 00 … 27.</summary>

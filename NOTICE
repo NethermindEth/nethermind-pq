@@ -56,10 +56,11 @@ Test data taken from other projects (tests only, not part of the packages):
   results also match evm/xmss.py at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345.
 - Data/LeanSphincsN20Vectors.txt contains the known answers from
   formal/Tests/Spec.lean, a zero-seed key and signature produced by
-  evm/sphincs.py and the full-width WOTS counter case from evm/test/LeanSphincs.t.sol
+  evm/sphincs.py and the full-width WOTS counter case. Data/LeanSphincsN20Solidity.bin
+  contains the 37 verification cases from evm/test/LeanSphincs.t.sol
   in https://github.com/ethereum/lean-sphincs, MIT or Apache-2.0, commit
   d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f. The script
-  scripts/extract-lean-sphincs-vectors.py assembles the fixture.
+  scripts/extract-lean-sphincs-vectors.py assembles both fixtures.
 
 The tests and benchmarks use BouncyCastle.Cryptography from NuGet and, when
 it is present on the machine, the libcrypto of OpenSSL.
