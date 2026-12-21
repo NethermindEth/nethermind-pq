@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Nethermind.PQ.Ethereum.LeanXmss;
@@ -99,6 +100,11 @@ internal static class LeanXmssTests
             signature.CopyTo(signatures, i * LeanXmss.SignatureSize);
         }
         bool[] results = expected.Select(v => !v).ToArray();
+        foreach (byte[] input in new[] { keys, messages, signatures })
+            Check.Throws<ArgumentException>(() => LeanXmss.VerifyBatch(keys, messages, signatures,
+                MemoryMarshal.Cast<byte, bool>(input.AsSpan(0, results.Length))), "results overlap an input");
+        Check.Throws<ArgumentException>(() => LeanXmss.VerifyBatch(keys, messages.AsSpan(0, LeanXmss.MessageSize),
+            signatures, MemoryMarshal.Cast<byte, bool>(messages.AsSpan(0, results.Length)), 2), "results overlap the shared message");
         LeanXmss.VerifyBatch(keys, messages, signatures, results);
         for (int i = 0; i < cases.Length; i++)
             Check.Equal(expected[i], results[i], $"Solidity batch case {i}");

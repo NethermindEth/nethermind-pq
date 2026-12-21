@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Nethermind.PQ.Ethereum.LeanXmss;
 
 /// <summary>leanXMSS over Keccak-256, with a height-32 Merkle tree and 80 WOTS+C chains per leaf.</summary>
@@ -28,9 +30,13 @@ public static class LeanXmss
     /// <param name="signatures">The signatures, 2,264 bytes each, one after another.</param>
     /// <param name="results">One entry per signature: whether it is valid. Its length is the number of signatures.</param>
     /// <param name="maxDegreeOfParallelism">The number of threads to use; zero or less means all processors.</param>
-    /// <exception cref="ArgumentException">The lengths do not fit the number of signatures.</exception>
+    /// <exception cref="ArgumentException">An input length is invalid or the result buffer overlaps an input.</exception>
     public static unsafe void VerifyBatch(ReadOnlySpan<byte> publicKeys, ReadOnlySpan<byte> messages, ReadOnlySpan<byte> signatures, Span<bool> results, int maxDegreeOfParallelism = 1)
     {
+        Span<byte> output = MemoryMarshal.AsBytes(results);
+        if (publicKeys.Overlaps(output) || messages.Overlaps(output) || signatures.Overlaps(output))
+            throw new ArgumentException("The result buffer must be separate from the inputs.", nameof(results));
+
         int count = results.Length;
         if (publicKeys.Length != (long)count * PublicKeySize) throw new ArgumentException("One 40-byte public key per signature.", nameof(publicKeys));
         if (signatures.Length != (long)count * SignatureSize) throw new ArgumentException("Signatures of 2,264 bytes, one per result.", nameof(signatures));
