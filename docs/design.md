@@ -10,20 +10,38 @@ their hashes arrive in full batches.
 | Package | Namespace | Contents |
 |---|---|---|
 | `Nethermind.PQ` | `Nethermind.PQ.Hashing` | Keccak-f[1600] for eight states and for one, the sponge functions on it, SHA-256 for sixteen states and for one, SHA-512 for eight states and for one |
+| | `Nethermind.PQ.MlDsa` | Pure ML-DSA-44 verification (FIPS 204) |
 | | `Nethermind.PQ.SlhDsa` | SLH-DSA of FIPS 205, all twelve parameter sets |
 | | `Nethermind.PQ.Xmss`, `Nethermind.PQ.Lms` | XMSS and XMSS^MT of RFC 8391, LMS and HSS of RFC 8554 |
 | | `Nethermind.PQ.Primitives` | The one-time and few-time schemes under all of the others, as schemes of their own: Lamport, WOTS, WOTS+, target-sum WOTS, HORS, FORS, and a Merkle tree over them |
 | `Nethermind.PQ.Ethereum` | `Nethermind.PQ.Ethereum.LeanXmss` | leanXMSS: the stateful signature of Ethereum's post-quantum consensus proposals, on Keccak-256 |
+| | `Nethermind.PQ.Ethereum` | `ProofFrameVerifier` checks resolved claims for EIP-8141 leanSPHINCS and the SLH-DSA and ML-DSA-44 drafts |
 | | `Nethermind.PQ.Ethereum.LeanSphincs` | `LeanSphincsN20`, the stateless signature proposed for Ethereum, on Keccak-256 and SHAKE256 |
 | | `Nethermind.PQ.Ethereum.LeanSig` | leanSig: generalised XMSS on Poseidon1 over the KoalaBear field, as in the lean consensus specification |
 | | `Nethermind.PQ.Ethereum.LeanVm` | The verifier of leanVM aggregate proofs of leanXMSS and leanSPHINCS signatures, ported from leanVM's Rust verifier; EIP-8288's are of leanSPHINCS signatures alone |
 
 `Nethermind.PQ` holds what the standards define and has no dependency. `Nethermind.PQ.Ethereum` holds the schemes
-that exist only in Ethereum's proposals and follow drafts; it references `Nethermind.PQ` and uses only what is public
-there, which is the hash engines. Poseidon1 and the KoalaBear field are used by leanSig alone and live with it.
+and claim checks specific to Ethereum drafts. It uses the public hash engines and signature verifiers of
+`Nethermind.PQ`. Poseidon1 and the KoalaBear field are used by leanSig alone and live with it.
 
 One console project runs the tests and one runs the benchmarks (`dotnet run`, not `dotnet test`). The tests carry a
 second implementation of each scheme that has no published vectors; see [Checking](#checking).
+
+## Proof frames
+
+`VerifyLeanSphincs` expects the entire resolved EIP-8141 protocol verifier input. It checks the two length bytes
+and the 6,854-byte total before passing the key, message and signature to `LeanSphincsN20.Verify`.
+The mixed transaction fixture uses the 40-byte `wideSigHash` in place of its all-zero message.
+
+The [SLH-DSA](https://github.com/ethereum/EIPs/pull/12945) and [ML-DSA-44](https://github.com/ethereum/EIPs/pull/12902)
+drafts use a 32-byte Keccak-256 commitment to the public key and a 32-byte message. `ProofFrameVerifier` takes these
+two resolved fields and the proof separately. The client decodes the [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141)
+frame, resolves the message, selects the verifier and charges gas. The drafts currently propose the same two addresses.
+
+Direct proofs contain the public key and a pure signature with an empty context. The ML-DSA-44 WebAuthn variant also
+carries lengths and at most 1,024 bytes of authenticator data, client data and zero padding. It checks user presence,
+the `webauthn.get` type and the base64url challenge, then verifies the signature over the authenticator data followed by
+SHA-256 of the client data. Origin and relying party policy remain with the application.
 
 ## Hash engines
 
@@ -128,10 +146,13 @@ three zeros.
   including when changing b. Above the populated subtree, SHAKE256 supplies a right sibling at each level.
   The signer keeps levels 10 through 32 and one block of up to 1,024 leaves. Crossing a block boundary
   rebuilds its lower levels. Workers share the public upper tree and each have their own block.
-- **Signing.** Eight randomizers are tested together. The first whose digest has base-4 digit sum 160
-  wins. Each digit specifies how many of the chain's three steps to open. The key permits an exact retry
-  of the most recent signature. Restoring from a seed also needs the original b and first unused
-  index. A restored key refuses every earlier index, even for an all-zero message.
+- **Signing.** Eight randomizers are tested together. Their hashes fit one Keccak block. Only the first
+  three lanes depend on the randomizer. The short permutation also overwrites the fourth, so each
+  batch restores it. The first digest with base-4 digit sum 160 wins. Each digit specifies how many
+  of the chain's three steps to open. The key permits an exact retry of the most recent signature.
+  Restoring from a seed also needs the original b (`IndexBits`) and first unused index. A restored key
+  refuses every earlier index, even for an all-zero message. This counter cannot represent the disjoint
+  ranges used for validator signing.
 - **Verification.** A codeword leaves 80 chain steps. The digest, chain steps, hash of the chain ends and
   authentication path use 114 Keccak-256 calls in total, or 126 permutations. Both signing and verification
   hash groups of eight chains. Batch verification also folds eight authentication paths in parallel.
@@ -141,6 +162,12 @@ three zeros.
 The [Lean specification](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f/formal/Scheme/Spec.lean)
 uses 20-byte hash values. The public key is the 20-byte public parameter P followed by the Merkle root.
 The signer and verifier frame the 40-byte message with `0x00 0x12` and the context `leanSPHINCS:160-v1`.
+
+Both `LeanSphincsN20.Verify` and `VerifyBatch` use the scalar reference when the Keccak vector width is one.
+With vectors, a single verification hashes eight FORS trees at a time and groups WOTS chains by step.
+A full batch group uses one signature per lane for the trees and packs active chains across all eight signatures.
+The batch takes concatenated keys and signatures and either one shared message or one message per result.
+Each of the 37 Solidity cases runs through the reference, the public verifier and each batch lane.
 
 - **Key generation.** The 32-byte seed and profile determine P and the secret used to derive the
   randomizer. The standard profile keeps the first 1,024 leaves of the top tree and derives ten surrogate
@@ -158,6 +185,15 @@ The signer and verifier frame the 40-byte message with `0x00 0x12` and the conte
 - **Signing limits.** Count all requests per key, including repeats and failures. The standard profile
   allows 130,687 requests and the automated profile allows 33,981,680. The caller tracks usage across
   signers and restarts. `LeanSphincsN20.SignatureLimit` reports the limit for a profile.
+
+## ML-DSA-44
+
+`MlDsa44.Verify` implements the pure interface of [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204).
+It checks encoded lengths, a context of at most 255 bytes, the response norm and canonical hint
+encoding before reconstructing the commitment. Two rows of the public matrix are expanded together,
+using eight SHAKE128 streams. The verifier reduces the pointwise sums before the inverse transform
+so that eight rounds of additions fit in a signed 32-bit integer. The worst-case bound follows from
+the reduction and is not exercised by the published test vectors.
 
 ## SLH-DSA
 
@@ -302,9 +338,10 @@ does not share its code:
 | SLH-DSA | NIST's ACVP vectors (key generation, signing with both interfaces and pre-hash, verification); BouncyCastle and OpenSSL 3.5: the same public keys from the same seeds and the same deterministic signatures for all twelve sets, each accepting the others' signatures. The six draft sets of SP 800-230 are checked only against themselves |
 | LMS, HSS | the vectors of RFC 8554 Appendix F; NIST's ACVP vectors for LMS key generation, signing and verification; BouncyCastle: equal keys and signatures from the same seeds, for single trees and for HSS |
 | XMSS | the key generation, signing and verification vectors of the `post-quantum-cryptography/KAT` collection for the three single-tree sets; a plain second implementation written from RFC 8391 and the reference C code. XMSS^MT has no independent vectors and is checked against the second implementation only |
+| Proof frames | Both SLH-DSA draft vectors, direct and WebAuthn proofs signed with BouncyCastle ML-DSA-44, field lengths, key binding, padding and correctly signed 40-byte messages rejected by these verifiers |
 | leanSig | the Poseidon1 vectors of Plonky3 that the specification quotes, and the permutation against plain 64-bit and big-integer versions; the specification's literal vectors for the hash layer; the keys of the specification's test fixtures and the first production key of `leanEthereum/leansig-test-keys`, rebuilt exactly from their seeds; a plain second implementation written from the specification's Python for keys, signatures and the sliding of the prepared interval. There are no published signature vectors: signatures are checked against the second implementation only |
 | Primitives | a plain implementation of each scheme on BouncyCastle's Keccak, one hash at a time: equal keys and signatures, and the measured number of search trials against the computed probability |
-| leanXMSS | five [execution-spec registration proofs](https://github.com/ethereum/execution-specs/blob/69d2b689511fc30302802ec3cf2cfb8d6197a111/packages/testing/src/execution_testing/forks/forks/eips/bogota/contracts/leanxmss_pop_chain_1.json), public keys and signature digests of the Python reference, valid openings with digit sums 159 and 161 that must fail, mutations, batch verification and state recovery |
+| leanXMSS | five [execution-spec registration proofs](https://github.com/ethereum/execution-specs/blob/69d2b689511fc30302802ec3cf2cfb8d6197a111/packages/testing/src/execution_testing/forks/forks/eips/bogota/contracts/leanxmss_pop_chain_1.json), the 33 [Solidity cases](https://github.com/ethereum/lean-xmss/blob/3b90ffe0b12ca3686240cb4024d1c30a3e7bc345/evm/test/LeanXmss.t.sol) individually and in a batch, public keys and signature digests of the Python reference, the last leaf of a b = 20 key against Ethereum.LeanPq 0.26.0 in full runs, valid openings with digit sums 159 and 161 that must fail, mutations, batch verification and state recovery |
 | leanVM aggregate | A recursive node over two leaves, leanSPHINCS leaves at each WHIR rate, changed claims, truncation, extension, malformed table sizes and targeted mutations at each verifier stage. Checks all 60 WHIR query schedules and compares verdicts against leanVM's C bindings on supported hosts. Field arithmetic and prepared bytecode evaluations checked independently. |
 
 ### Signature formats

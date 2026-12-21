@@ -52,8 +52,12 @@ LeanXmss.VerifyBatch(publicKeys, xmssMessage, signatures, results);
 Choose `b` from 0 to 32. The key can sign at indices 0 through 2^b − 1. Generating the full tree (`b = 32`) hashes all 2^32 leaves.
 Use a fresh, independent random seed for each new key, including when increasing `b`.
 Never sign two messages with one index. Persist the next unused index before releasing a signature.
-Restore the same key with `FromSeed(b, seed, firstUnusedIndex)` using the original `b` and saved index.
-See [leanXMSS](docs/design.md#leanxmss) for the draft encoding and pruning rules.
+Save the original `b` from `key.IndexBits` and restore with `FromSeed(b, seed, firstUnusedIndex)`.
+
+This signer supports increasing leaf indices, including a single [EIP-8483](https://eips.ethereum.org/EIPS/eip-8483)
+registration proof. It cannot sign out of order as in [EIP-8530](https://eips.ethereum.org/EIPS/eip-8530)
+or exchange [EIP-8559](https://eips.ethereum.org/EIPS/eip-8559) used leaf ranges.
+See [encoding and pruning](docs/design.md#leanxmss) and [leanXMSS timings](docs/performance.md#leanxmss).
 
 The LMS and XMSS keys count their signatures themselves; `ExportState` gives what has to be stored.
 
@@ -118,6 +122,8 @@ using XmssPrivateKey xmss = XmssPrivateKey.Generate(XmssParameters.Sha2_10_256, 
 Every operation that can use several threads takes `maxDegreeOfParallelism`: a positive number is that many threads, zero or less is all processors, the default is one. Keys and signatures never depend on it. These examples are compiled and run by the tests (`ReadmeTests.cs`).
 
 ### Ethereum proof frames
+
+`ProofFrameVerifier.VerifyLeanSphincs` takes the 6,854-byte [EIP-8141 protocol verifier input](https://eips.ethereum.org/EIPS/eip-8141#protocol-verifiers). The two length bytes `0x2828` precede the 40-byte public key, the 40-byte resolved message and the 6,772-byte signature. For a zero message in the transaction, the execution client supplies `wideSigHash` in its place. The tests use the [mixed-signatures transaction](https://github.com/ethereum/EIPs/blob/4f04861db98989304507e1bce87ae11e0de4f33f/assets/eip-8141/mixed-signatures.json).
 
 `Nethermind.PQ.Ethereum.ProofFrameVerifier` checks the resolved key, message and proof from the draft [SLH-DSA](https://github.com/ethereum/EIPs/pull/12945) and [ML-DSA-44](https://github.com/ethereum/EIPs/pull/12902) verifiers. Each takes the 32-byte Keccak-256 commitment to the encoded public key, the 32-byte message and the proof including the public key. The execution client resolves zero messages and handles addresses, frame decoding and gas.
 

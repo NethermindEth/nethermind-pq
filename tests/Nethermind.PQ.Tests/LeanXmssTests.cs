@@ -15,6 +15,7 @@ internal static class LeanXmssTests
         Check.Equal(40, LeanXmss.MessageSize);
         Check.Equal(2264, LeanXmss.SignatureSize);
         RegistrationProofs();
+        SolidityVectors();
         KnownAnswers();
         InvalidInputs();
         State();
@@ -78,6 +79,31 @@ internal static class LeanXmssTests
         }
     }
 
+    private static void SolidityVectors()
+    {
+        string[] cases = System.Text.Encoding.ASCII.GetString(Check.ReadVerifiedData("LeanXmssSolidity.txt",
+            "0978a41e577bec04da71679a50756055e28bbfae930b9ef53c1bef9ae94b40cd")).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Check.Equal(33, cases.Length);
+        byte[] keys = new byte[cases.Length * LeanXmss.PublicKeySize];
+        byte[] messages = new byte[cases.Length * LeanXmss.MessageSize];
+        byte[] signatures = new byte[cases.Length * LeanXmss.SignatureSize];
+        bool[] expected = new bool[cases.Length];
+        for (int i = 0; i < cases.Length; i++)
+        {
+            string[] fields = cases[i].Split(' ');
+            expected[i] = bool.Parse(fields[1]);
+            byte[] pk = Check.FromHex(fields[2]), message = Check.FromHex(fields[3]), signature = Check.FromHex(fields[4]);
+            Check.Equal(expected[i], LeanXmss.Verify(pk, message, signature), fields[0]);
+            pk.CopyTo(keys, i * LeanXmss.PublicKeySize);
+            message.CopyTo(messages, i * LeanXmss.MessageSize);
+            signature.CopyTo(signatures, i * LeanXmss.SignatureSize);
+        }
+        bool[] results = expected.Select(v => !v).ToArray();
+        LeanXmss.VerifyBatch(keys, messages, signatures, results);
+        for (int i = 0; i < cases.Length; i++)
+            Check.Equal(expected[i], results[i], $"Solidity batch case {i}");
+    }
+
     private static void KnownAnswers()
     {
         // ethereum/lean-xmss 3b90ffe0, evm/xmss.py. Cross the 1,024-leaf cache boundary in both key generation modes.
@@ -91,7 +117,12 @@ internal static class LeanXmssTests
             (3074, "b1406169582154131927fcc6c30d2766713dbe3bf790d113e39a52f2944dbe2b"),
             (4095, "f4cf5e79ae0f8d93571fd14a5fcd2c0227f630a68e661ba2df30a36555dbff95"));
 
-        // ethereum/lean-xmss a9649307, formal/Tests/Spec.lean. Only test vectors reuse a seed across prunings.
+        // Ethereum.LeanPq 0.26.0, last leaf of the 1,024th block.
+        if (!TestOptions.Quick)
+            CheckKey(Seed, Message, 20, "08a4cd31f8911e23345e848b7e9b0365fd955f3e4c0c0c30e20ad15f5c2f1771f4e99fc66cbbf068",
+                (1048575, "878d945b61648e30ffecc1bdbebc2d930e1eb0919833ad0b4bb908023ded252f"));
+
+        // ethereum/lean-xmss 3b90ffe0, formal/Tests/Spec.lean. Only test vectors reuse a seed across prunings.
         byte[] seed = Enumerable.Range(0x80, 32).Select(i => (byte)i).ToArray();
         CheckKey(seed, [], 0, "255db9e33e72e8089cb82d9296dda482e3f1b9f0871addc4c96f3ef8181d5d73ebcb99af86277dd3");
         CheckKey(seed, [], 1, "4ab7f8a8d1618a9c21d8cb9e10e5c2bb57d271c258c2ba91516bda6bc9329884730ec3efd8810670");
@@ -106,9 +137,12 @@ internal static class LeanXmssTests
     private static void CheckKey(ReadOnlySpan<byte> seed, ReadOnlySpan<byte> message, int b,
         string expected, params (uint Index, string Hash)[] cases)
     {
-        foreach (int threads in new[] { 1, 0 })
+        // Build the million-leaf key only once.
+        ReadOnlySpan<int> workers = b == 20 ? [0] : [1, 0];
+        foreach (int threads in workers)
         {
             using LeanXmssPrivateKey key = LeanXmssPrivateKey.FromSeed(b, seed, maxDegreeOfParallelism: threads);
+            Check.Equal(b, key.IndexBits);
             Check.Equal((uint)((1L << b) - 1), key.FinalIndex);
             Check.Equal(Check.FromHex(expected), key.PublicKey, "public key");
             foreach ((uint index, string hash) in cases)
@@ -167,8 +201,12 @@ internal static class LeanXmssTests
     private static void State()
     {
         Check.Throws<ArgumentException>(() => LeanXmssPrivateKey.FromSeed(0, new byte[31]));
-        Check.Throws<ArgumentOutOfRangeException>(() => LeanXmssPrivateKey.FromSeed(-1, Seed));
-        Check.Throws<ArgumentOutOfRangeException>(() => LeanXmssPrivateKey.GeneratePruned(33));
+        // The invalid restore index stops construction even if the height check regresses.
+        foreach (int b in new[] { -1, 33 })
+        {
+            var heightError = Check.Throws<ArgumentOutOfRangeException>(() => LeanXmssPrivateKey.FromSeed(b, Seed, -1));
+            Check.True(heightError.ParamName == "b");
+        }
         Check.Throws<ArgumentOutOfRangeException>(() => LeanXmssPrivateKey.FromSeed(3, Seed, -1));
         Check.Throws<ArgumentOutOfRangeException>(() => LeanXmssPrivateKey.FromSeed(3, Seed, 9));
         var error = Check.Throws<ArgumentOutOfRangeException>(() => LeanXmssPrivateKey.FromSeed(32, Seed, (1L << 32) + 1));
@@ -187,12 +225,12 @@ internal static class LeanXmssTests
         Check.Equal(6L, key.LastIndex);
         Check.Throws<InvalidOperationException>(() => key.Sign(6, new byte[40], signature));
         Check.Throws<InvalidOperationException>(() => key.Sign(5, Message, signature));
-        using LeanXmssPrivateKey restored = LeanXmssPrivateKey.FromSeed(3, seed, key.LastIndex + 1);
+        using LeanXmssPrivateKey restored = LeanXmssPrivateKey.FromSeed(key.IndexBits, seed, key.LastIndex + 1);
         Check.Equal(key.PublicKey, restored.PublicKey);
         Check.Throws<InvalidOperationException>(() => restored.Sign(6, new byte[40], signature));
         restored.Sign(7, Message, signature);
         Check.True(LeanXmss.Verify(key.PublicKey, Message, signature));
-        using LeanXmssPrivateKey exhausted = LeanXmssPrivateKey.FromSeed(3, seed, restored.LastIndex + 1);
+        using LeanXmssPrivateKey exhausted = LeanXmssPrivateKey.FromSeed(restored.IndexBits, seed, restored.LastIndex + 1);
         Check.Throws<InvalidOperationException>(() => exhausted.Sign(7, new byte[40], signature));
         key.Dispose();
         Check.Throws<ObjectDisposedException>(() => key.Sign(7, Message, signature));

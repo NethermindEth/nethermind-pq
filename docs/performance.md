@@ -73,6 +73,18 @@ The same kernels on other instruction sets, on this machine:
 
 With AVX2 only, eight Keccak states are two calls for four states. XKCP's code for four states in AVX2 registers, compiled for a processor without AVX-512, takes 0.254 µs for four states in its fastest form (6 rounds written out) and 0.318 µs in its default form (12 rounds). That is 0.508 µs and 0.636 µs for eight states; this library takes 0.512 µs, which is the same within the scatter of the measurements as the fastest form.
 
+## ML-DSA-44 (FIPS 204)
+
+The `MlDsa44` benchmark verifies a 32-byte message with empty context and includes public key
+decoding in both implementations. Measured on 21 December 2026 on Windows x64, Ryzen 9 9950X3D,
+AVX-512, one thread pinned to logical processor 8, tiered compilation disabled. Values are the
+fastest warm round of 21 in microseconds per verification.
+
+| Runtime | Nethermind.PQ | BouncyCastle 2.7.0 |
+|---|---:|---:|
+| .NET 10.0.16 | 28.64 | 63.21 |
+| .NET 11.0.1 | 27.36 | 61.89 |
+
 ## SLH-DSA (FIPS 205)
 
 Key generation and signing in milliseconds, verification in microseconds; one thread. "×" is how many times faster this library is than the column on its left. Signing is deterministic in every column.
@@ -139,12 +151,28 @@ With all threads, and verification in batches (this library only; microseconds p
 
 A batch on one thread costs 16 to 41% less per signature than single verifications. Key generation of the "f" sets is one small tree and is not divided among threads.
 
-## leanSPHINCS
+## leanXMSS
 
-The December 6 measurements predate [leanSPHINCS with 20-byte hash values](design.md#leansphincs).
-The standard profile benchmark measures key generation, signing and verification. Both thread counts sign
-the same 64 messages. The benchmark checks the signatures for equality and validity before timing and
-reports the mean signing time per message.
+The height-32 scheme in [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss/tree/3b90ffe0b12ca3686240cb4024d1c30a3e7bc345),
+with a pruned key (`b = 10`). Times in microseconds on a Ryzen 9 9950X3D, Windows x64, AVX-512, one thread
+on logical processor 8, Release with tiered compilation disabled. The `LeanXmss` benchmark reports the mean
+over 512 distinct leaves for signing and the best of 21 rounds for the other rows. A batch uses a shared message.
+
+| Operation | .NET 10.0.16 | .NET 11.0.1 |
+|---|---:|---:|
+| Generate a key for 1,024 leaves | 10,990 | 11,161 |
+| Sign | 2,227 | 2,253 |
+| Verify | 11.46 | 10.55 |
+| Verify 64 signatures, total | 295.18 | 290.18 |
+
+## leanSPHINCS n = 20
+
+The Standard profile benchmark uses 64 different messages and checks every signature before timing.
+On a Ryzen 9 9950X3D, Windows x64, .NET 11.0.1 Release with AVX-512, a short run measured 19.54 ms
+for key generation and 3.38 ms per signature (mean of 64) on one thread. Verification took 151.7 µs
+with the scalar reference and 46.5 µs with `LeanSphincsN20.Verify`. A `VerifyBatch` call on 64 signatures
+took 2.10 ms on one thread (32.8 µs per signature) and 0.58 ms with a limit of 12 threads. The benchmark
+prints the time for the whole batch. These timings exclude the transaction envelope and gas accounting.
 
 ```powershell
 dotnet run --project benchmarks/Nethermind.PQ.Benchmarks -c Release -- --group LeanSphincsN20

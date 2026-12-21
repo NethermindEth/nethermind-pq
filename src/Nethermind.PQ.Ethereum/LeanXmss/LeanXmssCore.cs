@@ -70,13 +70,10 @@ internal static class LeanXmssCore
         BinaryPrimitives.WriteUInt32BigEndian(suffix[(Frame.Length + LeanXmss.MessageSize)..], index);
     }
 
-    private static bool IsCodeword(ReadOnlySpan<byte> digest)
+    private static bool IsCodeword(ulong a, ulong b, uint c)
     {
         // Count the low and high bits of the 80 base-4 digits separately.
         const ulong low = 0x5555555555555555;
-        ulong a = BinaryPrimitives.ReadUInt64LittleEndian(digest);
-        ulong b = BinaryPrimitives.ReadUInt64LittleEndian(digest[8..]);
-        ulong c = BinaryPrimitives.ReadUInt32LittleEndian(digest[16..]);
         return BitOperations.PopCount(a & low) + BitOperations.PopCount(b & low) + BitOperations.PopCount(c & low)
             + 2 * (BitOperations.PopCount(a & ~low) + BitOperations.PopCount(b & ~low) + BitOperations.PopCount(c & ~low)) == Target;
     }
@@ -88,35 +85,46 @@ internal static class LeanXmssCore
         prf.CopyTo(initial);
         key[..N].CopyTo(initial[LeanXmss.SeedSize..]);
         DigestSuffix(initial[(LeanXmss.SeedSize + N)..], message, index);
-        Span<byte> current = stackalloc byte[N];
+        Span<byte> block = stackalloc byte[Keccak.Rate256];
+        Span<byte> current = block[..N];
         Keccak.Hash(Keccak.Rate256, Keccak.KeccakSuffix, initial, current);
         CryptographicOperations.ZeroMemory(initial);
 
-        Span<byte> inputs = stackalloc byte[8 * DigestInput];
-        Span<byte> outputs = stackalloc byte[8 * N];
-        for (int k = 0; k < 8; k++)
-        {
-            Span<byte> input = inputs.Slice(k * DigestInput, DigestInput);
-            key.CopyTo(input[N..]);
-            DigestSuffix(input[(N + LeanXmss.PublicKeySize)..], message, index);
-        }
+        // One Keccak block. PermuteX8First4 leaves lanes 4 through 24 untouched, so the fixed
+        // suffix and padding need transposing only once. Lane 2 straddles the randomizer and key.
+        key.CopyTo(block[N..]);
+        DigestSuffix(block[(N + LeanXmss.PublicKeySize)..], message, index);
+        block[DigestInput..].Clear();
+        block[DigestInput] = Keccak.KeccakSuffix;
+        block[^1] = 0x80;
+        Span<ulong> state = stackalloc ulong[8 * KeccakF1600.Lanes];
+        state.Clear();
+        for (int lane = 4; lane < Keccak.Rate256 / sizeof(ulong); lane++)
+            state.Slice(8 * lane, 8).Fill(BinaryPrimitives.ReadUInt64LittleEndian(block[(8 * lane)..]));
+        ulong fourth = BinaryPrimitives.ReadUInt64LittleEndian(block[24..]);
+        Span<byte> candidates = stackalloc byte[8 * N];
 
         // Scan in order, even within a batch. A retry of one message must open exactly the same chains.
         for (long trial = 0; trial < 1L << 32; trial += 8)
         {
             for (int k = 0; k < 8; k++)
             {
-                current.CopyTo(inputs[(k * DigestInput)..]);
+                current.CopyTo(candidates[(k * N)..]);
+                state[k] = BinaryPrimitives.ReadUInt64LittleEndian(block);
+                state[8 + k] = BinaryPrimitives.ReadUInt64LittleEndian(block[8..]);
+                state[16 + k] = BinaryPrimitives.ReadUInt64LittleEndian(block[16..]);
                 for (int i = N - 1; i >= 0; i--)
                     if (++current[i] != 0) break;
             }
-            Keccak.Keccak256X8(inputs, DigestInput, outputs, N);
+            state.Slice(24, 8).Fill(fourth);
+            KeccakF1600.PermuteX8First4(ref state[0]);
             for (int k = 0; k < 8; k++)
             {
-                ReadOnlySpan<byte> candidate = outputs.Slice(k * N, N);
-                if (!IsCodeword(candidate)) continue;
-                candidate.CopyTo(digest);
-                inputs.Slice(k * DigestInput, N).CopyTo(randomizer);
+                if (!IsCodeword(state[k], state[8 + k], (uint)state[16 + k])) continue;
+                BinaryPrimitives.WriteUInt64LittleEndian(digest, state[k]);
+                BinaryPrimitives.WriteUInt64LittleEndian(digest[8..], state[8 + k]);
+                BinaryPrimitives.WriteUInt32LittleEndian(digest[16..], (uint)state[16 + k]);
+                candidates.Slice(k * N, N).CopyTo(randomizer);
                 return;
             }
         }
@@ -209,7 +217,8 @@ internal static class LeanXmssCore
         key.CopyTo(input[N..]);
         DigestSuffix(input[(N + LeanXmss.PublicKeySize)..], message, index);
         Keccak.Hash(Keccak.Rate256, Keccak.KeccakSuffix, input, digest);
-        if (!IsCodeword(digest)) return false;
+        if (!IsCodeword(BinaryPrimitives.ReadUInt64LittleEndian(digest), BinaryPrimitives.ReadUInt64LittleEndian(digest[8..]),
+            BinaryPrimitives.ReadUInt32LittleEndian(digest[16..]))) return false;
 
         key[..N].CopyTo(leafInput);
         Address(leafInput, WotsPk, index);
