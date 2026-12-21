@@ -124,7 +124,11 @@ UTF-8 JSON by System.Text.Json. A missing term fails the check.
 
 LeanCIL expands definitions local to the proof module, including `verifyContract`. Its argument type `VerifyCall`
 lives in the imported `Contracts` module so the term can be recorded. Imported definitions remain references.
-Review those definitions and the diff against `artifacts/gate-statements.txt` before updating the expected file.
+
+The statements refer to project definitions in `Contracts.lean`, `Hashing.lean` and `Model.lean`.
+The audit pins the SHA-256 of each UTF-8 file with CRLF normalized to LF and checks that every proof record
+matches the checkout bytes or the same text with LF or CRLF throughout. Comments and formatting count as changes.
+Review the source changes and the diff against `artifacts/gate-statements.txt` before updating the expected file.
 
 CI packs both projects in an isolated output directory. [check-packages.cs](check-packages.cs) compares the
 static method signatures, locals and IL of the scalar core, public API, vector verifier and Keccak with the copies in the

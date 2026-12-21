@@ -1,3 +1,7 @@
+Nethermind/PQ/Ethereum/LeanSphincs/Contracts.lean SHA-256 a91e61ca28193808dc3b8b166bca5db8923a65c8aeefeb1dd0ca6a0be0e7de79
+Nethermind/PQ/Ethereum/LeanSphincs/Hashing.lean SHA-256 38c699e7f1cd1c98504e3d940aa2239fe4c8bfe4874e1f70dbd30e3af888a58a
+Nethermind/PQ/Ethereum/LeanSphincs/Model.lean SHA-256 e9ba703308695b0ceb855461d76b2e9b9c57cd92ba8d7d3052b977624ae977cb
+
 Height-scalar [verified] LeanSphincsN20Core::Height(int)
   term SHA-256 1a51f77baa15bb334dc322b259ec5f5117fbf052bf6bce6f9582360ab67269db
 LeanSphincsProof.Height.correctness : CIL.Safety.MethodContract.Holds LeanSphincsProof.Height.contract Extracted.program 0
