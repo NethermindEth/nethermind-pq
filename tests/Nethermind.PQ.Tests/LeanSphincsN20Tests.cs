@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Nethermind.PQ.Ethereum.LeanSphincs;
 using static Nethermind.PQ.Ethereum.LeanSphincs.LeanSphincsN20Core;
@@ -197,6 +198,11 @@ internal static class LeanSphincsN20Tests
         }
         VerifyCases(count, shared: true);
         VerifyCases(count, shared: true, threads: 0);
+        foreach (byte[] input in new[] { keys, messages, signatures })
+            Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, messages, signatures,
+                MemoryMarshal.Cast<byte, bool>(input.AsSpan(0, results.Length))), "results overlap an input");
+        Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, messages.AsSpan(0, LeanSphincsN20.MessageSize),
+            signatures, MemoryMarshal.Cast<byte, bool>(messages.AsSpan(0, results.Length)), 2), "results overlap the shared message");
         Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys[..^1], messages, signatures, results), "short batch keys");
         Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, messages[..^1], signatures, results), "short batch messages");
         Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, messages, signatures[..^1], results), "short batch signatures");

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Nethermind.PQ.Hashing;
 
 namespace Nethermind.PQ.Ethereum.LeanSphincs;
@@ -63,9 +64,14 @@ public static class LeanSphincsN20
 
     /// <summary>Verifies one signature per result. Each span holds its values in result order.</summary>
     /// <remarks>Supply one message for all signatures or one per signature. A non-positive thread limit uses the processor count.</remarks>
+    /// <exception cref="ArgumentException">An input length is invalid or the result buffer overlaps an input.</exception>
     public static void VerifyBatch(ReadOnlySpan<byte> publicKeys, ReadOnlySpan<byte> messages, ReadOnlySpan<byte> signatures,
         Span<bool> results, int maxDegreeOfParallelism = 1)
     {
+        Span<byte> output = MemoryMarshal.AsBytes(results);
+        if (publicKeys.Overlaps(output) || messages.Overlaps(output) || signatures.Overlaps(output))
+            throw new ArgumentException("The result buffer must be separate from the inputs.", nameof(results));
+
         int count = results.Length;
         if (publicKeys.Length != (long)count * PublicKeySize) throw new ArgumentException("Expected one public key per result.", nameof(publicKeys));
         if (signatures.Length != (long)count * SignatureSize) throw new ArgumentException("Expected one signature per result.", nameof(signatures));
