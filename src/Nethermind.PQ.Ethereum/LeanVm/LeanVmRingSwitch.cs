@@ -1,7 +1,7 @@
 namespace Nethermind.PQ.Ethereum.LeanVm;
 
 /// <summary>Ring switching: the 64 slice claims a Keccak reduction leaves become one claim on the committed column
-/// (<c>ring_switch.rs</c>; <c>formal/Statement/Verifier/RingSwitch.lean</c>).</summary>
+/// (<c>ring_switch.rs</c>; <c>formal/Spec/Verifier/RingSwitch.lean</c>).</summary>
 internal static class RingSwitch
 {
     /// <summary>Phi's challenges come in two rows of this many: f_p then g_b.</summary>

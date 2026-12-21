@@ -3,7 +3,7 @@ using Nethermind.PQ.Hashing;
 
 namespace Nethermind.PQ.Ethereum.LeanVm;
 
-/// <summary>A 256-bit digest as four little-endian 64-bit words (<c>hash.rs</c>; <c>formal/Statement/Keccak.lean</c>).</summary>
+/// <summary>A 256-bit digest as four little-endian 64-bit words (<c>hash.rs</c>; <c>formal/Spec/Keccak.lean</c>).</summary>
 internal readonly struct Digest(ulong w0, ulong w1, ulong w2, ulong w3) : IEquatable<Digest>
 {
     public readonly ulong W0 = w0;
@@ -41,7 +41,7 @@ internal readonly struct Digest(ulong w0, ulong w1, ulong w2, ulong w3) : IEquat
     public override int GetHashCode() => HashCode.Combine(W0, W1, W2, W3);
 }
 
-/// <summary>Keccak-256 and Keccak-f[1600] as the verifier uses them (<c>hash.rs</c>, <c>merkle.rs</c>; <c>formal/Statement/Keccak.lean</c>).</summary>
+/// <summary>Keccak-256 and Keccak-f[1600] as the verifier uses them (<c>hash.rs</c>, <c>merkle.rs</c>; <c>formal/Spec/Keccak.lean</c>).</summary>
 internal static partial class LeanVmHash
 {
     public const int StateLanes = KeccakF1600.Lanes;

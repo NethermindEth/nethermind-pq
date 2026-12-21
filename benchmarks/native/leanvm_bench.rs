@@ -1,6 +1,6 @@
 //! Writes what the leanVM aggregate verifier of this library is built and tested from, with the Rust leanVM
-//! (github.com/leanEthereum/leanVM) at commit 029b584a0d74aa62dd1868b7aabda2a5ed406f16, protocol version 13,
-//! and times its native verifier. Copy this file as
+//! (github.com/leanEthereum/leanVM) at commit 5693a0f899bf77f02e59c567e88c8ac22302555a, protocol version 13,
+//! and times its native verifier. Create crates/lean_vm/examples and copy this file as
 //! crates/lean_vm/examples/pq_leanvm.rs of that commit and run it from the repository root:
 //!
 //!     cargo run --release --locked -p lean_vm --example pq_leanvm -- <folder>
@@ -67,11 +67,11 @@ fn main() {
         })
         .collect();
     let xmss: Vec<_> = (0..2)
-        .map(|index| {
-            let secret = lean_xmss::LeanXmssExpandedSecretKey::pruned(&stream.bytes(), index..=index).unwrap();
+        .map(|b| {
+            let secret = lean_xmss::LeanXmssExpandedSecretKey::pruned(&stream.bytes(), b).unwrap();
             let public = secret.public_key();
             let message = stream.bytes();
-            (public, message, lean_xmss::sign(&secret, &message, index))
+            (public, message, lean_xmss::sign(&secret, &message, (1 << b) - 1))
         })
         .collect();
     let write = |name: &str, (claims, proof): &(AggregateClaims, AggregateProof)| {

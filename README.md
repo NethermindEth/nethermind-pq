@@ -20,10 +20,10 @@ The repository builds two packages:
 | XMSS, XMSS^MT | RFC 8391, SP 800-208: the SHA-256 sets with n = 32 | 68 B | 2,500 B and up | `Nethermind.PQ.Xmss` |
 | LMS, HSS | RFC 8554, SP 800-208: the SHA-256 sets with n = 32 and n = 24 | 56 B (LMS) | 1,292 B and up | `Nethermind.PQ.Lms` |
 | Lamport, WOTS, WOTS+, target-sum WOTS, HORS, FORS, Merkle tree | the textbook constructions, on one tweakable hash (Keccak-256) | | | `Nethermind.PQ.Primitives` |
-| leanXMSS | [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss/tree/627950c605b243fa4abbf5942ec8037e30951586): Keccak-256, one height-32 tree, WOTS+C | 40 B | 2,264 B | `Nethermind.PQ.Ethereum.LeanXmss` |
+| leanXMSS | [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss/tree/3b90ffe0b12ca3686240cb4024d1c30a3e7bc345): Keccak-256, one height-32 tree, WOTS+C | 40 B | 2,264 B | `Nethermind.PQ.Ethereum.LeanXmss` |
 | leanSPHINCS (n = 20) | [ethereum/lean-sphincs](https://github.com/ethereum/lean-sphincs/tree/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f) at d06a1ad, Keccak-256 and SHAKE256, stateless, 130,687 or 33,981,680 signing requests per key (two profiles) | 40 B | 6,772 B | `Nethermind.PQ.Ethereum.LeanSphincs` (`LeanSphincsN20`) |
 | leanSig | lean consensus specification: Poseidon1 over KoalaBear, generalised XMSS, lifetime 2^32 | 52 B | 2,536 B | `Nethermind.PQ.Ethereum.LeanSig` |
-| leanVM aggregate (verification only) | leanVM at commit 029b584a, protocol version 13, a STARK over GF(2^192) with WHIR, that leanXMSS and leanSPHINCS claims had valid signatures | | 153 to 271 kB in the fixtures | `Nethermind.PQ.Ethereum.LeanVm` |
+| leanVM aggregate (verification only) | leanVM at commit 5693a0f8, protocol version 13, a STARK over GF(2^192) with WHIR, that leanXMSS and leanSPHINCS claims had valid signatures | | 153 to 271 kB in the fixtures | `Nethermind.PQ.Ethereum.LeanVm` |
 
 The hash engines are public as well (`Nethermind.PQ.Hashing`): `Keccak`, `KeccakF1600`, `Sha256`, `Sha512`.
 
@@ -37,7 +37,7 @@ using Nethermind.PQ.Ethereum.LeanXmss;
 byte[] message = new byte[32]; // replace with the digest to sign
 
 // A pruned key for 1,024 indices. Zero threads means all processors.
-using LeanXmssPrivateKey key = LeanXmssPrivateKey.Generate(firstIndex: 0, lastIndex: 1023, maxDegreeOfParallelism: 0);
+using LeanXmssPrivateKey key = LeanXmssPrivateKey.GeneratePruned(b: 10, maxDegreeOfParallelism: 0);
 byte[] xmssMessage = new byte[LeanXmss.MessageSize];
 message.CopyTo(xmssMessage, 0); // EIP-8483 uses a 32-byte registration digest followed by eight zeros.
 byte[] signature = new byte[LeanXmss.SignatureSize];
@@ -49,11 +49,10 @@ bool[] results = new bool[count];
 LeanXmss.VerifyBatch(publicKeys, xmssMessage, signatures, results);
 ```
 
-Use a fresh, independent random seed for each key, including when you need a larger range.
+Choose `b` from 0 to 32. The key can sign at indices 0 through 2^b − 1. Generating the full tree (`b = 32`) hashes all 2^32 leaves.
+Use a fresh, independent random seed for each new key, including when increasing `b`.
 Never sign two messages with one index. Persist the next unused index before releasing a signature.
-Reuse a seed only to restore the same key with the original range and the saved index via
-`FromSeed(seed, firstIndex, lastIndex, firstUnusedIndex)`.
-The example uses a small range for testing. The full range `0..uint.MaxValue` hashes all 2^32 leaves.
+Restore the same key with `FromSeed(b, seed, firstUnusedIndex)` using the original `b` and saved index.
 See [leanXMSS](docs/design.md#leanxmss) for the draft encoding and pruning rules.
 
 The LMS and XMSS keys count their signatures themselves; `ExportState` gives what has to be stored.
@@ -87,7 +86,7 @@ LeanVmAggregate.Prepare();                                      // optional: loa
 bool valid = LeanVmAggregate.Verify(proof, leanXmssClaims, leanSphincsClaims);
 ```
 
-For leanSPHINCS-only aggregates, pass an empty leanXMSS list. The verifier follows [leanVM protocol version 13](https://github.com/leanEthereum/leanVM/tree/029b584a0d74aa62dd1868b7aabda2a5ed406f16). Each claim is the same 40-byte public key used for standalone verification (20-byte public parameter followed by 20-byte root), then the 40-byte message. Claims may come in any order and repeat. Earlier proof formats and LeanDA blob commitments are unsupported.
+For leanSPHINCS-only aggregates, pass an empty leanXMSS list. The verifier follows [leanVM protocol version 13](https://github.com/leanEthereum/leanVM/tree/5693a0f899bf77f02e59c567e88c8ac22302555a). Each claim is the same 40-byte public key used for standalone verification (20-byte public parameter followed by 20-byte root), then the 40-byte message. Claims may come in any order and repeat. Earlier proof formats and LeanDA blob commitments are unsupported.
 
 .NET 10 has a type `System.Security.Cryptography.SlhDsa`; a file that imports both namespaces needs an alias for one of them.
 

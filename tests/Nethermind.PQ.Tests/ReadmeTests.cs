@@ -16,7 +16,7 @@ internal static class ReadmeTests
         new Random(7).NextBytes(message);
 
         {
-            using LeanXmssPrivateKey key = LeanXmssPrivateKey.Generate(firstIndex: 0, lastIndex: 1023, maxDegreeOfParallelism: 0);
+            using LeanXmssPrivateKey key = LeanXmssPrivateKey.GeneratePruned(b: 10, maxDegreeOfParallelism: 0);
             byte[] xmssMessage = new byte[LeanXmss.MessageSize];
             message.CopyTo(xmssMessage, 0);
             byte[] signature = new byte[LeanXmss.SignatureSize];

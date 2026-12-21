@@ -15,7 +15,7 @@ internal sealed record ColumnClaim(int Column, E[] Point, E Value)
 /// <summary>A claim on the committed stack: the weight it puts on the stack, and the value it claims for it.</summary>
 internal sealed record StackClaim(Func<E[], E> Weight, E Value);
 
-/// <summary>Bus balance and decomposition, then the table sumcheck (<c>bus.rs</c>; <c>formal/Statement/Verifier/Bus.lean</c>).</summary>
+/// <summary>Bus balance and decomposition, then the table sumcheck (<c>bus.rs</c>; <c>formal/Spec/Verifier/Bus.lean</c>).</summary>
 internal static class Bus
 {
     /// <summary>The trees the bus GKR batches, in its order: push, pull, then the count tree.</summary>

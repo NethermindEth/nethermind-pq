@@ -45,8 +45,8 @@ internal sealed class Subspace
     }
 }
 
-/// <summary>The WHIR opening (<c>whir.rs</c>; <c>formal/Statement/Verifier/Whir.lean</c>, its constants in
-/// <c>formal/Statement/LeanVmVerifier.lean</c>).</summary>
+/// <summary>The WHIR opening (<c>whir.rs</c>; <c>formal/Spec/Verifier/Whir.lean</c>, its constants in
+/// <c>formal/Spec/Verifier/Parameters.lean</c>).</summary>
 internal static class Whir
 {
     public const int MinLogInvRate = 1;
