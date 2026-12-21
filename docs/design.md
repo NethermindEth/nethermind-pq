@@ -115,23 +115,21 @@ plain code; the message schedule and the round are one `vpternlogd` and a few ro
 
 ## leanXMSS
 
-The [December draft](https://github.com/ethereum/lean-xmss/blob/627950c605b243fa4abbf5942ec8037e30951586/formal/Scheme/Spec.lean)
+The [December draft](https://github.com/ethereum/lean-xmss/blob/3b90ffe0b12ca3686240cb4024d1c30a3e7bc345/formal/Scheme/Spec.lean)
 uses a single height-32 Merkle tree. The 40-byte public key is the public parameter P followed by the root.
 A signature has a four-byte big-endian index, a 20-byte randomizer, 80 chain values and 32 authentication
 nodes of 20 bytes each. The 40-byte message is framed with the context `leanXMSS:160-v1` padded with
 three zeros. The leanVM 1dc2549 encoding has the same sizes but reverses the public key halves, uses
 a little-endian index and binds a different context. Its signatures are incompatible.
 
-- **Key generation.** The seed and inclusive index range determine P and the randomizer secret. The full
-  range hashes all 2^32 leaves. Use [one independent seed per key](https://github.com/ethereum/lean-xmss/blob/a9649307fe945d12f7afed23147a68f681dd03fd/formal/SECURITYMODEL.md#one-key-per-seed),
-  including when changing the range. The [Lean specification](https://github.com/ethereum/lean-xmss/blob/a9649307fe945d12f7afed23147a68f681dd03fd/formal/Scheme/Spec.lean)
-  covers indices 0 through 2^b − 1 for b from 0 to 32. For testing, the [Python implementation](https://github.com/ethereum/lean-xmss/blob/a9649307fe945d12f7afed23147a68f681dd03fd/evm/xmss.py)
-  and this library also support arbitrary inclusive ranges. SHAKE256 supplies a surrogate for each missing sibling.
-  The signer keeps levels 10 through 32 and one 1,024-leaf block. Crossing a block boundary rebuilds
-  the lower levels for that block. Workers share the public upper tree and each have their own block.
+- **Key generation.** The seed and the pruning parameter b determine P and the randomizer secret.
+  Each key covers the first 2^b leaves, with b from 0 to 32. Use [one independent seed per key](https://github.com/ethereum/lean-xmss/blob/3b90ffe0b12ca3686240cb4024d1c30a3e7bc345/formal/SECURITYMODEL.md#one-key-per-seed),
+  including when changing b. Above the populated subtree, SHAKE256 supplies a right sibling at each level.
+  The signer keeps levels 10 through 32 and one block of up to 1,024 leaves. Crossing a block boundary
+  rebuilds its lower levels. Workers share the public upper tree and each have their own block.
 - **Signing.** Eight randomizers are tested together. The first whose digest has base-4 digit sum 160
   wins. Each digit specifies how many of the chain's three steps to open. The key permits an exact retry
-  of the most recent signature. Restoring from a seed also needs the original range and first unused
+  of the most recent signature. Restoring from a seed also needs the original b and first unused
   index. A restored key refuses every earlier index, even for an all-zero message.
 - **Verification.** A codeword leaves 80 chain steps. The digest, chain steps, hash of the chain ends and
   authentication path use 114 Keccak-256 calls in total, or 126 permutations. Both signing and verification
