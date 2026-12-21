@@ -108,6 +108,8 @@ Every operation that can use several threads takes `maxDegreeOfParallelism`: a p
 
 ### Ethereum proof frames
 
+`ProofFrameVerifier.VerifyLeanSphincs` takes the 6,854-byte [EIP-8141 protocol verifier input](https://eips.ethereum.org/EIPS/eip-8141#protocol-verifiers). The two length bytes `0x2828` precede the 40-byte public key, the 40-byte resolved message and the 6,772-byte signature. For a zero message in the transaction, the execution client supplies `wideSigHash` in its place. The tests use the [mixed-signatures transaction](https://github.com/ethereum/EIPs/blob/4f04861db98989304507e1bce87ae11e0de4f33f/assets/eip-8141/mixed-signatures.json).
+
 `Nethermind.PQ.Ethereum.ProofFrameVerifier` checks the resolved key, message and proof from the draft [SLH-DSA](https://github.com/ethereum/EIPs/pull/12945) and [ML-DSA-44](https://github.com/ethereum/EIPs/pull/12902) verifiers. Each takes the 32-byte Keccak-256 commitment to the encoded public key, the 32-byte message and the proof including the public key. The execution client resolves zero messages and handles addresses, frame decoding and gas.
 
 - `VerifySlhDsaShake256s` and `VerifySlhDsaShake256f` check pure signatures with the empty context. The tests use the [proposal vectors](https://github.com/ethereum/EIPs/blob/ea99442667b658338af46ef95037f893c0723430/assets/eip-8562/verifier-vectors.json).

@@ -6,3 +6,4 @@ tests/Nethermind.PQ.Tests/Data/LeanXmssWrongSums.txt text eol=lf
 tests/Nethermind.PQ.Tests/Data/leanxmss_pop_chain_1.json text eol=lf
 *.bin binary
 tests/Nethermind.PQ.Tests/Data/SlhProofs.json text eol=lf
+tests/Nethermind.PQ.Tests/Data/mixed-signatures.json text eol=lf
