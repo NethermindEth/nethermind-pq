@@ -184,6 +184,9 @@ internal static class LeanSphincsN20Tests
         for (int k = 0; k < count; k++) Load(k, k % 10);
         for (int length = 0; length <= count; length++) VerifyCases(length);
         VerifyCases(count, threads: 2);
+        for (int k = 0; k < count; k++) Load(k, k);
+        VerifyCases(count);
+        VerifyCases(count, threads: 2);
         for (int k = 0; k < count; k++) Load(k, 0);
         for (int k = 1; k < count; k += 2)
         {
