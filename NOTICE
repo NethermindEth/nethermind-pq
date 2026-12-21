@@ -38,9 +38,16 @@ Test data taken from other projects (tests only, not part of the packages):
 - The leanXMSS pruning vectors come from formal/Tests/Spec.lean and the
   cross-block signing vectors from evm/xmss.py in ethereum/lean-xmss
   at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345.
+- Data/LeanXmssSolidity.txt holds the 33 test_python_* cases from
+  evm/test/LeanXmss.t.sol in https://github.com/ethereum/lean-xmss
+  at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345 (MIT OR Apache-2.0).
+  Each row gives the name, expected result, public key, message and signature.
+- The b = 20 leanXMSS signing vector was generated with Ethereum.LeanPq 0.26.0
+  at https://github.com/leanEthereum/leanVM/tree/5693a0f899bf77f02e59c567e88c8ac22302555a.
 - Data/LeanXmssWrongSums.txt was generated using evm/xmss.py from
   https://github.com/ethereum/lean-xmss
-  at 627950c605b243fa4abbf5942ec8037e30951586.
+  at 627950c605b243fa4abbf5942ec8037e30951586. The digit sums and rejection
+  results also match evm/xmss.py at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345.
 - Data/LeanSphincsRustVector*.txt are keys and signatures from the Rust
   reference (https://github.com/leanEthereum/leanVM, crates/lean_sphincs,
   commit 324c10bd3ecfc33375e53e3a4d8573fed145f381), written by

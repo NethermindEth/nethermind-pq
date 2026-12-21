@@ -140,6 +140,20 @@ With all threads, and verification in batches (this library only; microseconds p
 
 A batch on one thread costs 16 to 41% less per signature than single verifications. Key generation of the "f" sets is one small tree and is not divided among threads.
 
+## leanXMSS
+
+The height-32 scheme in [ethereum/lean-xmss](https://github.com/ethereum/lean-xmss/tree/3b90ffe0b12ca3686240cb4024d1c30a3e7bc345),
+with a pruned key (`b = 10`). Times in microseconds on a Ryzen 9 9950X3D, Windows x64, AVX-512, one thread
+on logical processor 8, Release with tiered compilation disabled. The `LeanXmss` benchmark reports the mean
+over 512 distinct leaves for signing and the best of 21 rounds for the other rows. A batch uses a shared message.
+
+| Operation | .NET 10.0.16 | .NET 11.0.1 |
+|---|---:|---:|
+| Generate a key for 1,024 leaves | 10,990 | 11,161 |
+| Sign | 2,227 | 2,253 |
+| Verify | 11.46 | 10.55 |
+| Verify 64 signatures, total | 295.18 | 290.18 |
+
 ## leanSPHINCS
 
 The other column is the Rust reference implementation (leanVM, `crates/lean_sphincs`, commit 324c10bd), with the same seed and the same 64 messages.

@@ -127,10 +127,13 @@ a little-endian index and binds a different context. Its signatures are incompat
   including when changing b. Above the populated subtree, SHAKE256 supplies a right sibling at each level.
   The signer keeps levels 10 through 32 and one block of up to 1,024 leaves. Crossing a block boundary
   rebuilds its lower levels. Workers share the public upper tree and each have their own block.
-- **Signing.** Eight randomizers are tested together. The first whose digest has base-4 digit sum 160
-  wins. Each digit specifies how many of the chain's three steps to open. The key permits an exact retry
-  of the most recent signature. Restoring from a seed also needs the original b and first unused
-  index. A restored key refuses every earlier index, even for an all-zero message.
+- **Signing.** Eight randomizers are tested together. Their hashes fit one Keccak block. Only the first
+  three lanes depend on the randomizer. The short permutation also overwrites the fourth, so each
+  batch restores it. The first digest with base-4 digit sum 160 wins. Each digit specifies how many
+  of the chain's three steps to open. The key permits an exact retry of the most recent signature.
+  Restoring from a seed also needs the original b (`IndexBits`) and first unused index. A restored key
+  refuses every earlier index, even for an all-zero message. This counter cannot represent the disjoint
+  ranges used for validator signing.
 - **Verification.** A codeword leaves 80 chain steps. The digest, chain steps, hash of the chain ends and
   authentication path use 114 Keccak-256 calls in total, or 126 permutations. Both signing and verification
   hash groups of eight chains. Batch verification also folds eight authentication paths in parallel.
@@ -258,7 +261,7 @@ does not share its code:
 | XMSS | the key generation, signing and verification vectors of the `post-quantum-cryptography/KAT` collection for the three single-tree sets; a plain second implementation written from RFC 8391 and the reference C code. XMSS^MT has no independent vectors and is checked against the second implementation only |
 | leanSig | the Poseidon1 vectors of Plonky3 that the specification quotes, and the permutation against plain 64-bit and big-integer versions; the specification's literal vectors for the hash layer; the keys of the specification's test fixtures and the first production key of `leanEthereum/leansig-test-keys`, rebuilt exactly from their seeds; a plain second implementation written from the specification's Python for keys, signatures and the sliding of the prepared interval. There are no published signature vectors: signatures are checked against the second implementation only |
 | Primitives | a plain implementation of each scheme on BouncyCastle's Keccak, one hash at a time: equal keys and signatures, and the measured number of search trials against the computed probability |
-| leanXMSS | five [execution-spec registration proofs](https://github.com/ethereum/execution-specs/blob/69d2b689511fc30302802ec3cf2cfb8d6197a111/packages/testing/src/execution_testing/forks/forks/eips/bogota/contracts/leanxmss_pop_chain_1.json), public keys and signature digests of the Python reference, valid openings with digit sums 159 and 161 that must fail, mutations, batch verification and state recovery |
+| leanXMSS | five [execution-spec registration proofs](https://github.com/ethereum/execution-specs/blob/69d2b689511fc30302802ec3cf2cfb8d6197a111/packages/testing/src/execution_testing/forks/forks/eips/bogota/contracts/leanxmss_pop_chain_1.json), the 33 [Solidity cases](https://github.com/ethereum/lean-xmss/blob/3b90ffe0b12ca3686240cb4024d1c30a3e7bc345/evm/test/LeanXmss.t.sol) individually and in a batch, public keys and signature digests of the Python reference, the last leaf of a b = 20 key against Ethereum.LeanPq 0.26.0 in full runs, valid openings with digit sums 159 and 161 that must fail, mutations, batch verification and state recovery |
 
 ### Signature formats
 
