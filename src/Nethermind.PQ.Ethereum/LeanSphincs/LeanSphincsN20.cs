@@ -57,10 +57,15 @@ public static class LeanSphincsN20
     /// <param name="signature">The 6,772-byte signature.</param>
     public static bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
     {
-        if (KeccakF1600.VectorWidth == 1) return LeanSphincsN20Core.Verify(publicKey, message, signature);
+        if (KeccakF1600.VectorWidth == 1) return VerifyScalar(publicKey, message, signature);
         if (publicKey.Length != PublicKeySize || message.Length != MessageSize || signature.Length != SignatureSize) return false;
         return LeanSphincsN20Vector.Verify(publicKey, message, MessageSize, signature, 1) != 0;
     }
+
+    /// <summary>Runs the single-hash reference verifier regardless of vector support.</summary>
+    /// <remarks>Keccak still selects its own hardware implementation.</remarks>
+    public static bool VerifyScalar(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature) =>
+        LeanSphincsN20Core.Verify(publicKey, message, signature);
 
     /// <summary>Verifies one signature per result. Each span holds its values in result order.</summary>
     /// <remarks>Supply one message for all signatures or one per signature. A non-positive thread limit uses the processor count.</remarks>

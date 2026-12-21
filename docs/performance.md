@@ -1,6 +1,6 @@
 # Performance
 
-All numbers were measured on 6 December 2026 on one machine, with the benchmark program of this repository and with the timing programs of the reference implementations:
+Unless a section gives a different date, the measurements were taken on 6 December 2026 on one machine using this repository’s benchmark program and the reference implementations’ timing programs.
 
 ```powershell
 dotnet run --project benchmarks/Nethermind.PQ.Benchmarks -c Release
@@ -76,14 +76,17 @@ With AVX2 only, eight Keccak states are two calls for four states. XKCP's code f
 ## ML-DSA-44 (FIPS 204)
 
 The `MlDsa44` benchmark verifies a 32-byte message with empty context and includes public key
-decoding in both implementations. Measured on 21 December 2026 on Windows x64, Ryzen 9 9950X3D,
-AVX-512, one thread pinned to logical processor 8, tiered compilation disabled. Values are the
-fastest warm round of 21 in microseconds per verification.
+decoding in both implementations. These measurements used the project's default tiered compilation
+and dynamic PGO on 21 December 2026, Windows x64, Ryzen 9 9950X3D, AVX-512, one thread.
+Each column shows the best time in microseconds per verification across three runs of 21 warm rounds.
 
 | Runtime | Nethermind.PQ | BouncyCastle 2.7.0 |
 |---|---:|---:|
-| .NET 10.0.16 | 28.64 | 63.21 |
-| .NET 11.0.1 | 27.36 | 61.89 |
+| .NET 10.0.16 | 26.511 | 52.629 |
+| .NET 11.0.1 | 26.625 | 52.399 |
+
+Append `-- --group MlDsa44` to the benchmark command above. For .NET 10, add
+`-p:NethermindPQTestTargetFramework=net10.0` before `--`.
 
 ## SLH-DSA (FIPS 205)
 
