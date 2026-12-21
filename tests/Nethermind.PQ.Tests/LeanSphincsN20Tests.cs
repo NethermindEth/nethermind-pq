@@ -141,14 +141,19 @@ internal static class LeanSphincsN20Tests
         byte[] data = Check.ReadVerifiedData("LeanSphincsN20Solidity.bin",
             "dd77e92a77e02f7891d705c8e9c8c0656ad4ac7c1c544c7a520e4e0a31b5c04a");
         Check.Equal(37 * size, data.Length);
+        Span<byte> nodes = stackalloc byte[LeanSphincsN20Vector.RootBufferSize];
         for (int i = 0; i < 37; i++)
         {
             ReadOnlySpan<byte> record = data.AsSpan(i * size, size);
             ReadOnlySpan<byte> key = record[..(2 * N)];
             ReadOnlySpan<byte> message = record.Slice(2 * N, MessageSize);
             ReadOnlySpan<byte> signature = record[(2 * N + MessageSize)..];
-            Check.Equal(i < 10, LeanSphincsN20Core.Verify(key, message, signature), $"scalar Solidity case {i}");
+            Check.Equal(i < 10, LeanSphincsN20.VerifyScalar(key, message, signature), $"scalar Solidity case {i}");
             Check.Equal(i < 10, LeanSphincsN20.Verify(key, message, signature), $"Solidity case {i}");
+            // The six cases after the valid signatures miss the target on either side at each layer.
+            if (i is >= 10 and < 16)
+                Check.Equal(0, LeanSphincsN20Vector.RecoverRoots(key, message, MessageSize, signature, 1, nodes),
+                    $"digit sum at layer {(i - 10) / 2}, case {i}");
         }
         BatchCases(data);
     }
@@ -175,6 +180,15 @@ internal static class LeanSphincsN20Tests
                 signatures.AsSpan(0, length * SignatureSize), results.AsSpan(0, length), threads);
             for (int k = 0; k < length; k++) Check.Equal(expected[k], results[k], $"batch of {length}, lane {k}");
         }
+
+        // The middle six lanes must fail before comparing roots. The lanes on either side stay valid.
+        Load(0, 0);
+        for (int k = 1; k <= 6; k++) Load(k, 9 + k);
+        Load(7, 1);
+        Span<byte> nodes = stackalloc byte[LeanSphincsN20Vector.RootBufferSize];
+        Check.Equal(0b1000_0001, LeanSphincsN20Vector.RecoverRoots(keys, messages, MessageSize, signatures, 8, nodes),
+            "digit-sum rejection mask");
+        VerifyCases(8);
 
         // Rotate each case through every lane, including all-valid and all-invalid groups.
         for (int i = 0; i < data.Length / size; i++)
@@ -203,9 +217,12 @@ internal static class LeanSphincsN20Tests
                 MemoryMarshal.Cast<byte, bool>(input.AsSpan(0, results.Length))), "results overlap an input");
         Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, messages.AsSpan(0, LeanSphincsN20.MessageSize),
             signatures, MemoryMarshal.Cast<byte, bool>(messages.AsSpan(0, results.Length)), 2), "results overlap the shared message");
-        Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys[..^1], messages, signatures, results), "short batch keys");
-        Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, messages[..^1], signatures, results), "short batch messages");
-        Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, messages, signatures[..^1], results), "short batch signatures");
+        foreach (int delta in new[] { -1, 1 })
+        {
+            Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(new byte[keys.Length + delta], messages, signatures, results), "batch key length");
+            Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, new byte[messages.Length + delta], signatures, results), "batch message length");
+            Check.Throws<ArgumentException>(() => LeanSphincsN20.VerifyBatch(keys, messages, new byte[signatures.Length + delta], results), "batch signature length");
+        }
     }
 
     /// <summary>A key and a signature of evm/sphincs.py: the seed 0^32, the standard profile, the message 00 … 27.</summary>
@@ -234,8 +251,11 @@ internal static class LeanSphincsN20Tests
             Convert.ToHexStringLower(SHA256.HashData(wots)), "sum376Wots");
         wots.CopyTo(sum376, LayerOffset(1));
         Check.True(!LeanSphincsN20.Verify(highKey, Message, sum376), "digit sum 376");
-        Check.True(!LeanSphincsN20.Verify(highKey, Message, high[..^1]), "a byte short");
-        Check.True(!LeanSphincsN20.Verify(highKey, Message, [.. high, 0]), "a byte long");
+        foreach (byte[] wrongLength in new byte[][] { high[..^1], [.. high, 0] })
+        {
+            Check.True(!LeanSphincsN20.Verify(highKey, Message, wrongLength), "wrong signature length");
+            Check.True(!LeanSphincsN20.VerifyScalar(highKey, Message, wrongLength), "wrong signature length, scalar");
+        }
 
         byte[] rootBitKey = Vector("rootBitPublicKey"), rootBitSignature = Vector("rootBitSignature");
         highKey[^1] ^= 1;

@@ -41,8 +41,14 @@ counter = None
 for name, body in re.findall(r'function test_python_(\w+)\(\).*?\{(.*?)\}', solidity, re.S):
     fields = body
     if 'pythonKey0_0()' in body:
-        fields = re.search(r'function pythonKey0_0\(\).*?\{(.*?)\}', solidity, re.S)[1]
-    key, message, signature = re.findall(r'hex"([0-9a-f]+)"', fields)
+        helper = re.search(r'function pythonKey0_0\(\).*?\{(.*?)\}', solidity, re.S)
+        if not helper:
+            sys.exit("Missing Solidity vector helper pythonKey0_0.")
+        fields = helper[1]
+    values = re.findall(r'hex"([0-9a-f]+)"', fields)
+    if len(values) != 3:
+        sys.exit(f"Expected three hex byte strings for {name}. Use ethereum/lean-sphincs at d06a1ad for the Solidity layout.")
+    key, message, signature = values
     if (len(key), len(message), len(signature)) != (80, 80, 13544):
         sys.exit(f"Wrong field length for {name}.")
     record = bytes.fromhex(key + message + signature)

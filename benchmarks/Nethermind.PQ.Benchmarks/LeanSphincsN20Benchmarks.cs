@@ -48,7 +48,7 @@ internal static class LeanSphincsN20Benchmarks
         Bench.Row("scalar verification", () =>
         {
             int i = nextScalar++ % messages.Length;
-            if (!LeanSphincsN20Core.Verify(publicKey, messages[i], signatures[i]))
+            if (!LeanSphincsN20.VerifyScalar(publicKey, messages[i], signatures[i]))
                 throw new InvalidOperationException($"Scalar verification failed for message {i}.");
         }, null);
         Bench.Row($"verification (batch of {messages.Length})", () => Batch(1), () => Batch(all));
