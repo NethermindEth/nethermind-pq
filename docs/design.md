@@ -10,6 +10,7 @@ their hashes arrive in full batches.
 | Package | Namespace | Contents |
 |---|---|---|
 | `Nethermind.PQ` | `Nethermind.PQ.Hashing` | Keccak-f[1600] for eight states and for one, the sponge functions on it, SHA-256 for sixteen states and for one, SHA-512 for eight states and for one |
+| | `Nethermind.PQ.MlDsa` | Pure ML-DSA-44 verification (FIPS 204) |
 | | `Nethermind.PQ.SlhDsa` | SLH-DSA of FIPS 205, all twelve parameter sets |
 | | `Nethermind.PQ.Xmss`, `Nethermind.PQ.Lms` | XMSS and XMSS^MT of RFC 8391, LMS and HSS of RFC 8554 |
 | | `Nethermind.PQ.Primitives` | The one-time and few-time schemes under all of the others, as schemes of their own: Lamport, WOTS, WOTS+, target-sum WOTS, HORS, FORS, and a Merkle tree over them |
@@ -172,6 +173,15 @@ a 32-byte public key and a 7,740-byte signature.
   `VerifyBatch` gives each of eight signatures one state and runs them in lockstep, which needs no scheduler: the
   chain lengths of a valid layer always sum to the same number. 515 calls for eight signatures, 11.6 µs each.
 
+## ML-DSA-44
+
+`MlDsa44.Verify` implements the pure interface of [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204).
+It checks encoded lengths, a context of at most 255 bytes, the response norm and canonical hint
+encoding before reconstructing the commitment. Two rows of the public matrix are expanded together,
+using eight SHAKE128 streams. The verifier reduces the pointwise sums before the inverse transform
+so that eight rounds of additions fit in a signed 32-bit integer. The worst-case bound follows from
+the reduction and is not exercised by the published test vectors.
+
 ## SLH-DSA
 
 FIPS 205 with all twelve parameter sets, the pure and the pre-hash interface, deterministic and hedged signing.
@@ -270,6 +280,7 @@ does not share its code:
 | Keccak | the system library through .NET (SHA3-256, SHAKE128, SHAKE256) and BouncyCastle (Keccak-256), for every length up to 700 bytes; every path the machine can run (scalar, AVX2, AVX-512, Arm64 Neon with and without SHA3) against the plain one |
 | SHA-2 | the system library through .NET, for every length; every width against the scalar code |
 | leanSPHINCS | the test vectors of EthLib, the specification of the scheme in Lean: all 35 key generation, signing and verification cases match the expected outcomes. The 22 verification cases with exact-size inputs also run in forward and reverse batches; the 33 signatures under 17 keys in the test vectors of `NethermindEth/lean-bindings`, the backend of the Nethermind client; the Rust reference implementation (leanVM, `crates/lean_sphincs` at commit 324c10bd): equal public keys and complete signatures for three keys that the reference made; two plain implementations, one hash at a time: one written with the library, and one written from the specification text alone by someone who did not see the library's code. Equal public keys and complete signatures for three fixed vectors and for fresh keys; the same answers to changed signatures; exact permutation counts; batch verification against single verification |
+| ML-DSA-44 | All 15 cases in [NIST ACVP external pure group 1](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204), 180 [Wycheproof cases](https://github.com/C2SP/wycheproof/blob/20b256949ea8f21a11375619b1825027ca0668bd/testvectors_v1/mldsa_44_verify_test.json), BouncyCastle signatures and malformed encodings including duplicate hint indices |
 | SLH-DSA | NIST's ACVP vectors (key generation, signing with both interfaces and pre-hash, verification); BouncyCastle and OpenSSL 3.5: the same public keys from the same seeds and the same deterministic signatures for all twelve sets, each accepting the others' signatures. The six draft sets of SP 800-230 are checked only against themselves |
 | LMS, HSS | the vectors of RFC 8554 Appendix F; NIST's ACVP vectors for LMS key generation, signing and verification; BouncyCastle: equal keys and signatures from the same seeds, for single trees and for HSS |
 | XMSS | the key generation, signing and verification vectors of the `post-quantum-cryptography/KAT` collection for the three single-tree sets; a plain second implementation written from RFC 8391 and the reference C code. XMSS^MT has no independent vectors and is checked against the second implementation only |

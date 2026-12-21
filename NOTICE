@@ -19,6 +19,9 @@ Test data taken from other projects (tests only, not part of the packages):
 
 - Data/MlDsa44.txt contains the first group of ML-DSA-sigVer-FIPS204 from
   NIST ACVP-Server, commit c719d09ba78c58c8a2083f0967c23fafb2e088bc.
+- Data/Wycheproof/mldsa_44_verify_test.json is the unmodified ML-DSA-44
+  verification suite from https://github.com/C2SP/wycheproof, commit
+  20b256949ea8f21a11375619b1825027ca0668bd (Apache-2.0, see Data/Wycheproof/LICENSE).
 - Data/LmsAcvp.json and Data/SlhDsaAcvpSample.json are samples of the NIST
   ACVP-Server vectors (https://github.com/usnistgov/ACVP-Server, commit
   c719d09ba78c58c8a2083f0967c23fafb2e088bc).
