@@ -5,8 +5,7 @@
 #   lms          LMS and HSS of the authors of RFC 8554 (cisco/hash-sigs), C, SHA-256 of OpenSSL
 #   xmss         XMSS and XMSS^MT of the authors of RFC 8391 (XMSS/xmss-reference), C, SHA-256 of OpenSSL
 #   leansig      leanSig (leanEthereum/leanSig), Rust on Plonky3
-#   leanxmss     leanXMSS (leanEthereum/leanVM, crates/lean_xmss), Rust; the last commit with two layers of trees
-#   leansphincs  leanSPHINCS (leanEthereum/leanVM, crates/lean_sphincs), Rust; the same commit
+#   leansphincs  leanSPHINCS (leanEthereum/leanVM, crates/lean_sphincs), Rust
 #
 # The SPHINCS+ reference for SLH-DSA is built by scripts\build-native-baselines.ps1 and timed by the C# benchmark
 # itself. Run that script first: it downloads the C compiler (w64devkit) that this script uses.
@@ -25,11 +24,11 @@
 #
 #     pwsh scripts\build-native-references.ps1                      # everything
 #     pwsh scripts\build-native-references.ps1 -Only lms,xmss       # some of it
-#     pwsh scripts\build-native-references.ps1 -Only leanxmss,leansphincs -Vectors
+#     pwsh scripts\build-native-references.ps1 -Only leansphincs -Vectors
 #     pwsh scripts\build-native-references.ps1 -Arch x86-64-v3
 #
-# -Vectors also writes the keys and signatures of the two leanVM references into the tests' Data folder
-# (LeanXmssRustVector*.txt, LeanSphincsRustVector*.txt). They are deterministic, so the files do not change.
+# -Vectors also writes the keys and signatures of the leanVM reference into the tests' Data folder
+# (LeanSphincsRustVector*.txt). They are deterministic, so the files do not change.
 param(
     [string[]]$Only = @(),
     [switch]$Vectors,
@@ -131,7 +130,7 @@ if (!$cargo) {
     $candidate = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
     if (Test-Path -LiteralPath $candidate) { $cargo = $candidate }
 }
-if (!$cargo) { Write-Warning "No cargo: the Rust references (leanSig, leanXMSS, leanSPHINCS) are skipped. Install Rust from https://rustup.rs with the toolchain stable-x86_64-pc-windows-gnu." }
+if (!$cargo) { Write-Warning "No cargo: the Rust references (leanSig, leanSPHINCS) are skipped. Install Rust from https://rustup.rs with the toolchain stable-x86_64-pc-windows-gnu." }
 
 $shim = Join-Path $harness "openssl-shim"
 $vectorFolder = Join-Path $repoRoot "tests\Nethermind.PQ.Tests\Data"
@@ -199,7 +198,7 @@ if ((Test-Wanted "leansig") -and $cargo) {
     $programs.Add(@("leanSig: the same, all threads, microseconds per call", $program, @("3")))
 }
 
-if (((Test-Wanted "leanxmss") -or (Test-Wanted "leansphincs")) -and $cargo) {
+if ((Test-Wanted "leansphincs") -and $cargo) {
     $leanVm = Get-Source "leanVM-two-layer$($Arch -eq 'native' ? '' : '-avx2')" "https://github.com/leanEthereum/leanVM" $LeanVmCommit
     $vectorArguments = $Vectors ? @($vectorFolder) : @()
     $keccakNote = ""
@@ -213,22 +212,12 @@ if (((Test-Wanted "leanxmss") -or (Test-Wanted "leansphincs")) -and $cargo) {
         elseif (!$text.Contains('$ret; "avx2" => x86::Avx2; u64)')) { throw "The line that chooses the Keccak code was not found in $lanes." }
         $keccakNote = ", its AVX-512 Keccak taken out"
     }
-    if (Test-Wanted "leanxmss") {
-        $examples = Join-Path $leanVm "crates\lean_xmss\examples"
-        New-Item -ItemType Directory -Force -Path $examples | Out-Null
-        Copy-Item -LiteralPath (Join-Path $harness "leanxmss_bench.rs") -Destination (Join-Path $examples "pq_leanxmss.rs") -Force
-        Invoke-Cargo $leanVm @("-p", "lean_xmss", "--example", "pq_leanxmss")
-        $programs.Add(@("leanXMSS: leanEthereum/leanVM $LeanVmCommit, crates/lean_xmss (Rust, one thread$keccakNote), microseconds per call",
-            (Join-Path $leanVm "target$suffix\release\examples\pq_leanxmss.exe"), (@("3") + $vectorArguments)))
-    }
-    if (Test-Wanted "leansphincs") {
-        $examples = Join-Path $leanVm "crates\lean_sphincs\examples"
-        New-Item -ItemType Directory -Force -Path $examples | Out-Null
-        Copy-Item -LiteralPath (Join-Path $harness "leansphincs_bench.rs") -Destination (Join-Path $examples "pq_leansphincs.rs") -Force
-        Invoke-Cargo $leanVm @("-p", "lean_sphincs", "--example", "pq_leansphincs")
-        $programs.Add(@("leanSPHINCS: leanEthereum/leanVM $LeanVmCommit, crates/lean_sphincs (Rust, one thread$keccakNote), microseconds per call",
-            (Join-Path $leanVm "target$suffix\release\examples\pq_leansphincs.exe"), $vectorArguments))
-    }
+    $examples = Join-Path $leanVm "crates\lean_sphincs\examples"
+    New-Item -ItemType Directory -Force -Path $examples | Out-Null
+    Copy-Item -LiteralPath (Join-Path $harness "leansphincs_bench.rs") -Destination (Join-Path $examples "pq_leansphincs.rs") -Force
+    Invoke-Cargo $leanVm @("-p", "lean_sphincs", "--example", "pq_leansphincs")
+    $programs.Add(@("leanSPHINCS: leanEthereum/leanVM $LeanVmCommit, crates/lean_sphincs (Rust, one thread$keccakNote), microseconds per call",
+        (Join-Path $leanVm "target$suffix\release\examples\pq_leansphincs.exe"), $vectorArguments))
 }
 
 # Everything is built before anything is timed, so no compiler runs beside a measurement.

@@ -68,16 +68,32 @@ Test data taken from other projects (tests only, not part of the packages):
 - The LMS vectors in LmsTestsRfcVectors.cs are those of RFC 8554, Appendix F.
 - The leanSig vectors are those of leanEthereum/leanSpec, and an excerpt of
   the first key of https://github.com/leanEthereum/leansig-test-keys.
-- Data/LeanXmssRustVector*.txt and Data/LeanSphincsRustVector*.txt are keys
-  and signatures that the Rust reference implementation of the two schemes
-  produced (https://github.com/leanEthereum/leanVM, crates/lean_xmss and
-  crates/lean_sphincs, commit 324c10bd3ecfc33375e53e3a4d8573fed145f381),
-  written by benchmarks/native/leanxmss_bench.rs and leansphincs_bench.rs.
+- Data/leanxmss_pop_chain_1.json is the unmodified EIP-8483 proof fixture in
+  packages/testing/src/execution_testing/forks/forks/eips/bogota/contracts
+  at https://github.com/ethereum/execution-specs, CC0-1.0, commit
+  69d2b689511fc30302802ec3cf2cfb8d6197a111.
+- The leanXMSS pruning vectors come from formal/Tests/Spec.lean and the
+  cross-block signing vectors from evm/xmss.py in ethereum/lean-xmss
+  at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345.
+- Data/LeanXmssSolidity.txt holds the 33 test_python_* cases from
+  evm/test/LeanXmss.t.sol in https://github.com/ethereum/lean-xmss
+  at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345 (MIT OR Apache-2.0).
+  Each row gives the name, expected result, public key, message and signature.
+- The b = 20 leanXMSS signing vector was generated with Ethereum.LeanPq 0.26.0
+  at https://github.com/leanEthereum/leanVM/tree/5693a0f899bf77f02e59c567e88c8ac22302555a.
+- Data/LeanXmssWrongSums.txt was generated using evm/xmss.py from
+  https://github.com/ethereum/lean-xmss
+  at 627950c605b243fa4abbf5942ec8037e30951586. The digit sums and rejection
+  results also match evm/xmss.py at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345.
+- Data/LeanSphincsRustVector*.txt are keys and signatures from the Rust
+  reference (https://github.com/leanEthereum/leanVM, crates/lean_sphincs,
+  commit 324c10bd3ecfc33375e53e3a4d8573fed145f381), written by
+  benchmarks/native/leansphincs_bench.rs.
 - Data/LeanVm*.proof and Data/LeanVm*.claims are aggregate proofs and their
   claims that leanVM at commit 17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b
   produced, written by benchmarks/native/leanvm_bench.rs.
-- Data/EthLib holds the leanSPHINCS and leanXMSS test vectors of EthLib, the
-  specification of the two schemes in Lean (https://github.com/ethereum/EthLib,
+- Data/EthLib holds the leanSPHINCS test vectors of EthLib, the
+  specification in Lean (https://github.com/ethereum/EthLib,
   CC0-1.0, directory tests/cryptography, commit
   c4474ed422d83b6b735ef802ee43960abe1b788f), unchanged, as leanVM carries them
   at commit 324c10bd3ecfc33375e53e3a4d8573fed145f381.
