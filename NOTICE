@@ -13,7 +13,7 @@ Ported code:
 
 - src/Nethermind.PQ.Ethereum/LeanVm is a port of the verifier of leanVM
   (https://github.com/leanEthereum/leanVM, crates/verifier and the verification
-  of crates/aggregation, commit 17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b),
+  of crates/aggregation, commit 5693a0f899bf77f02e59c567e88c8ac22302555a),
   dual-licensed under MIT or Apache-2.0 and used here under the MIT License:
 
     Copyright (c) 2026 leanEthereum
@@ -39,7 +39,7 @@ Ported code:
 
 - src/Nethermind.PQ.Ethereum/LeanVm/AggregationGuest.bin.br is the
   aggregation program of the same commit (guests/lean_ethereum.py, compiled
-  by aggregation::unified_guest), in a compact encoding, written by
+  by aggregation::unified_guest), as Brotli-compressed stacked bytecode from
   benchmarks/native/leanvm_bench.rs.
 
 Constants taken from other projects:
@@ -88,9 +88,6 @@ Test data taken from other projects (tests only, not part of the packages):
   https://github.com/ethereum/lean-xmss
   at 627950c605b243fa4abbf5942ec8037e30951586. The digit sums and rejection
   results also match evm/xmss.py at 3b90ffe0b12ca3686240cb4024d1c30a3e7bc345.
-- Data/LeanVm*.proof and Data/LeanVm*.claims are aggregate proofs and their
-  claims that leanVM at commit 17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b
-  produced, written by benchmarks/native/leanvm_bench.rs.
 - Data/LeanSphincsN20Vectors.txt contains the known answers from
   formal/Tests/Spec.lean, a zero-seed key and signature produced by
   evm/sphincs.py and the full-width WOTS counter case. Data/LeanSphincsN20Solidity.bin
@@ -98,11 +95,14 @@ Test data taken from other projects (tests only, not part of the packages):
   in https://github.com/ethereum/lean-sphincs, MIT or Apache-2.0, commit
   d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f. The script
   scripts/extract-lean-sphincs-vectors.py assembles both fixtures.
+- Data/LeanVm*.proof and Data/LeanVm*.claims are aggregate proofs and their
+  claims that leanVM at commit 5693a0f899bf77f02e59c567e88c8ac22302555a
+  produced, written by benchmarks/native/leanvm_bench.rs.
 
 The tests and benchmarks use BouncyCastle.Cryptography from NuGet and, when
-it is present on the machine, the libcrypto of OpenSSL. The tests also use
-Ethereum.LeanPq 0.19.2 from NuGet, the .NET bindings of leanVM at the commit
-above, to compare the leanVM verifier with the native one.
+it is present on the machine, the libcrypto of OpenSSL. For differential tests
+and benchmarks, lean_pq_native can be built from leanVM's bindings/native
+at the same revision as the aggregate proofs.
 
 Two optional scripts download and build other implementations to measure
 this code against. scripts/build-native-baselines.ps1: the SPHINCS+

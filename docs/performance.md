@@ -197,25 +197,22 @@ Signing is the mean over 64 random messages here and over 256 there; the message
 
 ## leanVM aggregate verification
 
-Both tables in this section predate the change to a reusable 4 KiB Merkle buffer. With that change, `--group LeanVm --quick` on Windows x64 (.NET 11.0.1) reported about 0.88 MB allocated per leaf verification and 0.90 MB per node verification.
+The [protocol 13 fixtures](../tests/Nethermind.PQ.Tests/Data) from
+[leanVM bindings-v0.26.0](https://github.com/leanEthereum/leanVM/tree/5693a0f899bf77f02e59c567e88c8ac22302555a)
+were measured on 21 December 2026 on Windows x64, Ryzen 9 9950X3D, using
+`--group LeanVm --require-native` with `NETHERMIND_PQ_BENCH_PROCESSOR=8`, `DOTNET_TieredCompilation=0`
+and `LEANVM_TIER=base`. Each time is the fastest of 21 warm rounds for that aggregate.
 
-The first table shows measurements from an Apple M2 Max (ARM64, macOS 15.7) on 9 December 2026 with `--group LeanVm`. The managed verifier uses `PMULL` for field multiplication. The [pinned Rust verifier](https://github.com/leanEthereum/leanVM/blob/17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b/crates/verifier/src/field.rs#L4-L28) uses integer multiplication and runs through its .NET bindings `Ethereum.LeanPq` 0.19.2 in the same process. Both verify the tests' fixed-seed aggregates (`LeanVmLeaf`, `LeanVmRoot`), which `benchmarks/native/leanvm_bench.rs` writes and times in Rust the same way. Both verifiers run on one thread. Fastest of 21 rounds after a warm-up.
+| Aggregate | Proof size | .NET 11.0.1 | .NET 10.0.16 | Rust via .NET 11 | Allocated (.NET 11) |
+|---|---:|---:|---:|---:|---:|
+| Leaf, 3 leanSPHINCS claims | 197,464 B | 3.83 ms | 3.86 ms | 11.37 ms | 1,129,312 B |
+| Node over that leaf and a 2-claim leanXMSS leaf | 219,096 B | 6.50 ms | 6.46 ms | 14.75 ms | 1,187,944 B |
 
-| Aggregate | Size | This, .NET 11 | This, .NET 10 | leanVM (Rust) | × | This, no hardware intrinsics | Allocated by one verification |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Leaf, 3 leanSPHINCS claims | 160,016 B | 5.35 ms | 5.04 ms | 7.75 ms | 1.45 | 10.8 ms | 1.07 MB |
-| Node over that leaf and a 2-claim leanXMSS leaf | 187,624 B | 7.26 ms | 7.28 ms | 12.2 ms | 1.68 | 15.7 ms | 1.12 MB |
-
-The aggregation program is expanded and checked once per process, in 0.4 to 0.9 s (`LeanVmAggregate.Prepare`). An evaluation of the program's bytecode costs 2.7 ms (5.7 ms without hardware intrinsics): a leaf, which defers the all-zeros point, makes one, at the bus's bytecode point; a node makes a second, at its non-zero deferred point. Decoding the proof takes 0.9 ms. The “This, no hardware intrinsics” column uses `DOTNET_EnableHWIntrinsic=0`, which selects the same plain carry-less multiply as x64 without `PCLMULQDQ`. The last column reports managed allocation.
-
-On x64, an AMD EPYC 7642 (Zen 2, AVX2, Keccak four states at a time), .NET 11, the same driver, the range of two runs:
-
-| Aggregate | This, .NET 11 | leanVM (Rust) | × | Allocated by one verification |
-|---|---:|---:|---:|---:|
-| Leaf, 3 leanSPHINCS claims | 9.46–9.68 ms | 18.6–20.5 ms | 2.0 | 1.07 MB |
-| Node over that leaf and a 2-claim leanXMSS leaf | 13.7–14.6 ms | 28.9–30.5 ms | 2.1 | 1.12 MB |
-
-There, decoding the root proof takes 0.85 ms with its tree nodes hashed four at a time, 1.73 ms one at a time.
+The Rust column uses the `win-x64` DLL from [Ethereum.LeanPq 0.26.0](https://www.nuget.org/packages/Ethereum.LeanPq/0.26.0).
+Its [release configuration](https://github.com/leanEthereum/leanVM/blob/5693a0f899bf77f02e59c567e88c8ac22302555a/bindings/.cargo/config.toml)
+targets `x86-64` with `+avx2,+pclmulqdq`. A host-specific build can give different timings.
+One-time program preparation allocated 93,688,648 bytes on .NET 11. A leaf defers the all-zero bytecode
+point and reads its first word. A recursive node evaluates the bytecode a second time at the deferred point.
 
 ## LMS and HSS (RFC 8554)
 
@@ -337,6 +334,6 @@ Two scripts download, build and run them. They write only inside the repository,
 - **LMS and HSS**: `cisco/hash-sigs` at `77688282cbfc0070f5355efeae8d2ea2f57b9168`, its build for one thread, SHA-256 from the `libcrypto` of OpenSSL 3.5.7. Timing program: `benchmarks/native/lms_bench.c`.
 - **XMSS**: `XMSS/xmss-reference` at `171ccbd26f098542a67eb5d2b128281c80bd71a6`, `xmss_core_fast.c`, SHA-256 from the same `libcrypto`. Timing program: `benchmarks/native/xmss_bench.c`.
 - **leanSig**: `leanEthereum/leanSig` at `c08a3bae74b0d85379cab72dcbefa4091546ecbb`, the instantiation `SIGAbortingTargetSumLifetime32Dim46Base8`. Timing program: `benchmarks/native/leansig_bench.rs`; one thread is `RAYON_NUM_THREADS=1`.
-- **leanVM aggregates**: `leanEthereum/leanVM` at `17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b`, through the `Ethereum.LeanPq` 0.19.2 package built from it, on macOS (ARM64). `benchmarks/native/leanvm_bench.rs`, run with Rust 1.99.0, writes the embedded program and the tests' aggregates, and times the verifier in Rust on the same aggregates as `--group LeanVm` (8.60 ms for the leaf, 12.6 ms for the node).
+- **leanVM aggregates** use `leanEthereum/leanVM` at `5693a0f899bf77f02e59c567e88c8ac22302555a`. Tests reference `Ethereum.LeanPq` 0.26.0. For benchmarks, place the matching shared library (ABI 5) from the package beside the benchmark executable or on the library search path. To rebuild it, run `cargo build --release --locked -p lean-pq-native` in the upstream `bindings` directory. The bindings require AVX2 and PCLMULQDQ on x64 and AES/PMULL on Windows Arm64. If a required feature is unavailable, the managed benchmark runs alone unless `--require-native` is set. Only malformed aggregates and rejected claims count as negative results. Other native errors stop the comparison. The generator and reproduction steps are in `benchmarks/native/leanvm_bench.rs`.
 
 What the scripts printed is in `artifacts/native-references.txt` and `artifacts/native-references-x86-64-v3.txt` (the folder is not in git).
