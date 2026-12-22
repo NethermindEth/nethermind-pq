@@ -4,12 +4,12 @@
   "outputRoot": "artifacts/gates",
   "generatedRoot": "Generated",
   "defaults": {
-    "assembly": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.Ethereum.dll"
+    "assembly": "artifacts/build/bin/Nethermind.PQ.Ethereum/release_net11.0/Nethermind.PQ.Ethereum.dll"
   },
   "selection": {
     "all": [
-      "../global.json",
-      "../Directory.Build.props",
+      "global.json",
+      "build.props",
       "../src/Nethermind.PQ.Ethereum/Nethermind.PQ.Ethereum.csproj",
       "../src/Nethermind.PQ.Ethereum/LeanSphincs/LeanSphincsN20Core.cs",
       "lakefile.toml",
@@ -115,10 +115,10 @@
         "contracts/Nethermind.PQ.leancil.contracts"
       ],
       "importImplementations": {
-        "Nethermind.PQ": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll"
+        "Nethermind.PQ": "artifacts/build/bin/Nethermind.PQ.Ethereum/release_net11.0/Nethermind.PQ.dll"
       },
       "importSha256": {
-        "Nethermind.PQ": "cfe8a94b08289eacfe4eab5e2b8cdf3f0d6faf3848365544c4bda296935c8f62"
+        "Nethermind.PQ": "afdb7b81d7333d78c90b32bec1a0f6feff6ec48b9767bb50fd9f3fe0b1a31e0f"
       },
       "importInterfaceSha256": {
         "Nethermind.PQ": "fd9ef0a3734f465254daf1bdebf14a314bb864f4a4eee93cbef0718ed5dc824d"
@@ -136,10 +136,10 @@
         "contracts/Nethermind.PQ.leancil.contracts"
       ],
       "importImplementations": {
-        "Nethermind.PQ": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll"
+        "Nethermind.PQ": "artifacts/build/bin/Nethermind.PQ.Ethereum/release_net11.0/Nethermind.PQ.dll"
       },
       "importSha256": {
-        "Nethermind.PQ": "cfe8a94b08289eacfe4eab5e2b8cdf3f0d6faf3848365544c4bda296935c8f62"
+        "Nethermind.PQ": "afdb7b81d7333d78c90b32bec1a0f6feff6ec48b9767bb50fd9f3fe0b1a31e0f"
       },
       "importInterfaceSha256": {
         "Nethermind.PQ": "fd9ef0a3734f465254daf1bdebf14a314bb864f4a4eee93cbef0718ed5dc824d"
@@ -157,10 +157,10 @@
         "contracts/Nethermind.PQ.leancil.contracts"
       ],
       "importImplementations": {
-        "Nethermind.PQ": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll"
+        "Nethermind.PQ": "artifacts/build/bin/Nethermind.PQ.Ethereum/release_net11.0/Nethermind.PQ.dll"
       },
       "importSha256": {
-        "Nethermind.PQ": "cfe8a94b08289eacfe4eab5e2b8cdf3f0d6faf3848365544c4bda296935c8f62"
+        "Nethermind.PQ": "afdb7b81d7333d78c90b32bec1a0f6feff6ec48b9767bb50fd9f3fe0b1a31e0f"
       },
       "importInterfaceSha256": {
         "Nethermind.PQ": "fd9ef0a3734f465254daf1bdebf14a314bb864f4a4eee93cbef0718ed5dc824d"
@@ -178,10 +178,10 @@
         "contracts/Nethermind.PQ.leancil.contracts"
       ],
       "importImplementations": {
-        "Nethermind.PQ": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll"
+        "Nethermind.PQ": "artifacts/build/bin/Nethermind.PQ.Ethereum/release_net11.0/Nethermind.PQ.dll"
       },
       "importSha256": {
-        "Nethermind.PQ": "cfe8a94b08289eacfe4eab5e2b8cdf3f0d6faf3848365544c4bda296935c8f62"
+        "Nethermind.PQ": "afdb7b81d7333d78c90b32bec1a0f6feff6ec48b9767bb50fd9f3fe0b1a31e0f"
       },
       "importInterfaceSha256": {
         "Nethermind.PQ": "fd9ef0a3734f465254daf1bdebf14a314bb864f4a4eee93cbef0718ed5dc824d"
@@ -199,10 +199,10 @@
         "contracts/Nethermind.PQ.leancil.contracts"
       ],
       "importImplementations": {
-        "Nethermind.PQ": "../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll"
+        "Nethermind.PQ": "artifacts/build/bin/Nethermind.PQ.Ethereum/release_net11.0/Nethermind.PQ.dll"
       },
       "importSha256": {
-        "Nethermind.PQ": "cfe8a94b08289eacfe4eab5e2b8cdf3f0d6faf3848365544c4bda296935c8f62"
+        "Nethermind.PQ": "afdb7b81d7333d78c90b32bec1a0f6feff6ec48b9767bb50fd9f3fe0b1a31e0f"
       },
       "importInterfaceSha256": {
         "Nethermind.PQ": "fd9ef0a3734f465254daf1bdebf14a314bb864f4a4eee93cbef0718ed5dc824d"

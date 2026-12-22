@@ -86,29 +86,46 @@ specification, `Params`, `Model`, `Contracts`, `Digest`, `Positions` or `Refinem
   and Arm64 SHA3 in #755).
 - ethereum/lean-sphincs `b8baf1b`.
   This pins the vendored Lean specification independently of the managed test fixtures at `d06a1ad`.
-- .NET SDK `11.0.100`, which builds the `Nethermind.PQ.dll` (SHA-256 in `gates.json`) that the gates and the `Keccak256`
-  contract pin. Another SDK, `11.0.100-rc.1.26425.128` among them, can compile a different assembly that the gates
-  reject; `verification.yml` pins this one.
+- .NET SDK `11.0.100` ([global.json](global.json) here), which builds the `Nethermind.PQ.dll` (SHA-256 in `gates.json`)
+  that the gates and the `Keccak256` contract pin. Another SDK can compile a different assembly that the gates reject.
+- The compiled methods of `LeanSphincsN20Core` ([proved-code.txt](proved-code.txt)).
+
+## Build
+
+[build.sh](build.sh) builds the assemblies that the proofs read into `artifacts/build`. It uses the SDK of `global.json`
+in this directory and the settings of [build.props](build.props) in place of the repository's `Directory.Build.props`.
+The version, the build time, the commit and the location of the sources therefore do not change the pinned SHA-256, and
+the same sources give the same assembly inside another repository.
+
+[check-code.cs](check-code.cs) compares that build with the pins in `gates.json` and with `proved-code.txt`, which has a
+SHA-256 for each compiled method of `LeanSphincsN20Core`. It takes seconds and does not need Lean. When it passes, the
+proofs in the repository are about the code of the commit.
+
+## CI
+
+- [tests.yml](../.github/workflows/tests.yml) runs for every change to the library: the quick suites, `check-code.cs`
+  and the comparison with the release packages.
+- [verification.yml](../.github/workflows/verification.yml) checks the proofs. It runs when something they read changes:
+  their sources, `LeanSphincsN20Core.cs`, or `Nethermind.PQ`, whose assembly they pin. Once a week it runs on `main` and
+  builds everything from source.
+
+Every proof builds on LeanCIL's own Lean library, which takes about 15 minutes to compile. The workflow builds it once,
+uses it in every step and caches it under the LeanCIL revision and the Lean version. A cached library is hashed and
+replayed in Lean's kernel before use.
+
+To move the library into another repository, move `src`, `tests` and this directory. Then adjust the paths in `build.sh`,
+in the `paths` filters and steps of the two workflows, and in `scripts`. The pins stay valid.
 
 ## Run
 
-Install elan, jq, .NET SDK `11.0.100` and the `leancil` tool built from the pinned revision.
-Run from the repository root. The checked-in `global.json` permits roll-forward. As in CI, pin the
-SDK for the proof build. This subshell restores your original SDK selection on exit.
+Install elan, .NET SDK `11.0.100` and the `leancil` tool built from the pinned revision, then:
 
 ```bash
 (
 set -eu
-root=$PWD
-original=$(mktemp)
-cp -p global.json "$original"
-trap 'mv "$original" "$root/global.json"' EXIT
-jq '.sdk.version = "11.0.100" | .sdk.rollForward = "disable"' "$original" > global.json
-dotnet --version
-dotnet build src/Nethermind.PQ.Ethereum/Nethermind.PQ.Ethereum.csproj -c Release -f net11.0 \
-  -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
-
 cd verification
+./build.sh
+dotnet run --file check-code.cs
 lake build
 mkdir -p artifacts
 leancil gates gates.json --results artifacts/results.json
@@ -130,7 +147,7 @@ The audit pins the SHA-256 of each UTF-8 file with CRLF normalized to LF and che
 matches the checkout bytes or the same text with LF or CRLF throughout. Comments and formatting count as changes.
 Review the source changes and the diff against `artifacts/gate-statements.txt` before updating the expected file.
 
-CI packs both projects in an isolated output directory. [check-packages.cs](check-packages.cs) compares the
+CI packs both projects with the repository's own settings. [check-packages.cs](check-packages.cs) compares the
 static method signatures, locals and IL of the scalar core, public API, vector verifier and Keccak with the copies in the
 .NET 10 and .NET 11 packages. The verification records include assembly hashes and the comparison log.
 This checks method bodies across builds. It does not extend the scalar proof to other runtimes or dispatch paths.
@@ -140,7 +157,7 @@ This checks method bodies across builds. It does not extend the scalar proof to 
 The PR author updates the pins when the build changes. The five importing gates pin **all of
 `Nethermind.PQ.dll`**, so even a SHA-2 change can require a new export.
 
-1. Run the pinned SDK setup and Release build above. In the same subshell, before `cd verification`, run
+1. Run `verification/build.sh`, then
 
    ```bash
    (cd verification/interface && lake build &&
@@ -150,7 +167,9 @@ The PR author updates the pins when the build changes. The five importing gates 
 2. Review the export, including the assumed method and the scalar extraction's round-constant descriptor and
    192 bytes. Copy `implementationSha256` and `interfaceDigest` from the export to the `Nethermind.PQ` entries
    under `importSha256` and `importInterfaceSha256`, respectively, in all five rows of `gates.json`.
-3. Run the remaining checks above and the managed tests in CI. Include the export and manifest together in the PR
+3. Run `dotnet run --file check-code.cs`. If the code of `LeanSphincsN20Core` changed, it stops and writes the new record to
+   `artifacts/proved-code.txt`: copy that over `proved-code.txt` once the proofs pass.
+4. Run the remaining checks above and the managed tests in CI. Include the export and manifest together in the PR
    and explain any change to the interface or expected statements.
 
 After [LeanCIL #810](https://github.com/NethermindEth/LeanCIL/pull/810) reaches `main`, change both Lake projects

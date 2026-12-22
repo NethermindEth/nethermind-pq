@@ -1,5 +1,5 @@
 """Generate src/Nethermind.PQ/Hashing/KeccakF1600.cs, and the round metadata of the leanVM verifier's Keccak GKR in
-src/Nethermind.PQ.Ethereum/LeanVm/LeanVmKeccakRounds.cs.
+src/Nethermind.PQ.Ethereum/LeanVm/LeanVmHash.KeccakRounds.cs.
 
     python scripts/generate-keccak.py
 
@@ -11,7 +11,7 @@ in. The AVX2 code keeps its lanes in aligned memory (body_memory); the others ke
 from pathlib import Path
 
 TARGET = Path(__file__).resolve().parent.parent / "src" / "Nethermind.PQ" / "Hashing" / "KeccakF1600.cs"
-LEANVM_TARGET = Path(__file__).resolve().parent.parent / "src" / "Nethermind.PQ.Ethereum" / "LeanVm" / "LeanVmKeccakRounds.cs"
+LEANVM_TARGET = Path(__file__).resolve().parent.parent / "src" / "Nethermind.PQ.Ethereum" / "LeanVm" / "LeanVmHash.KeccakRounds.cs"
 
 # FIPS 202, 3.2.2: rotation amounts.
 ROT = [[0] * 5 for _ in range(5)]

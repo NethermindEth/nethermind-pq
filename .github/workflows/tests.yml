@@ -1,0 +1,141 @@
+name: Tests
+
+on:
+  pull_request:
+    # verification/* are the files that the proved-code job reads; the proof sources lie deeper.
+    paths: &inputs
+      - .github/workflows/tests.yml
+      - .gitattributes
+      - global.json
+      - Directory.Build.props
+      - src/**
+      - tests/**
+      - verification/*
+  push:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  suite:
+    name: Quick suite (${{ matrix.framework }}, ${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        framework: [net10.0, net11.0]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+
+      - name: Test every group and check the Keccak dispatch paths
+        env:
+          TFM: ${{ matrix.framework }}
+        run: |
+          dotnet build tests/Nethermind.PQ.Tests -c Release -warnaserror -p:NethermindPQTestTargetFramework="$TFM" \
+            -p:ContinuousIntegrationBuild=true
+          tests="tests/Nethermind.PQ.Tests/bin/Release/$TFM/Nethermind.PQ.Tests.dll"
+          check_paths() {
+            local log="$1" width="$2"
+            grep -Eq "Keccak states per instruction: $width$" "$log"
+            for group in Keccak KeccakSingle LeanSphincsN20 LeanVm; do
+              grep -Eq "^$group: [1-9]" "$log"
+            done
+          }
+
+          dotnet "$tests" --quick --require-native | tee "$RUNNER_TEMP/quick.log"
+          for group in Sha2 Primitives Lms Xmss SlhDsa MlDsa44 LeanXmss LeanSig ProofFrame Readme; do
+            grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/quick.log"
+          done
+
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+            check_paths "$RUNNER_TEMP/quick.log" 2
+          else
+            check_paths "$RUNNER_TEMP/quick.log" '[48]'
+            if grep -q 'Keccak states per instruction: 4$' "$RUNNER_TEMP/quick.log"; then
+              echo "::warning title=AVX-512 coverage::$TFM ran the x64 suite on AVX2. AVX-512 was unavailable on this runner."
+            fi
+            DOTNET_EnableAVX512=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20|LeanVm' \
+              | tee "$RUNNER_TEMP/avx2.log"
+            check_paths "$RUNNER_TEMP/avx2.log" 4
+          fi
+          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20|LeanVm' \
+            | tee "$RUNNER_TEMP/scalar.log"
+          check_paths "$RUNNER_TEMP/scalar.log" 1
+
+  # Tells, without running Lean, whether the proofs still hold for the code of this commit. The Verification workflow
+  # checks the proofs themselves, and only when something they read has changed.
+  proved-code:
+    name: Proved code and packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: verification/global.json
+
+      - name: Build the assemblies that the proofs read
+        run: verification/build.sh
+
+      - name: Check that the proofs are about this code
+        working-directory: verification
+        run: dotnet run --file check-code.cs
+
+      - name: Test those assemblies
+        run: |
+          verification/build.sh tests/Nethermind.PQ.Tests/Nethermind.PQ.Tests.csproj
+          output=verification/artifacts/build/bin
+          tests=$output/Nethermind.PQ.Tests/release/Nethermind.PQ.Tests.dll
+          for assembly in Nethermind.PQ Nethermind.PQ.Ethereum; do
+            cmp "$output/Nethermind.PQ.Ethereum/release_net11.0/$assembly.dll" "$(dirname "$tests")/$assembly.dll"
+          done
+          # Reproducible builds remap source paths. Exercise the fixtures copied beside the test DLL.
+          dotnet "$tests" --quick --filter 'Lms|Xmss|SlhDsa|MlDsa44|LeanXmss|ProofFrame' | tee "$RUNNER_TEMP/fixtures.log"
+          for group in Lms Xmss SlhDsa MlDsa44 LeanXmss ProofFrame; do
+            grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/fixtures.log"
+          done
+          dotnet "$tests" --filter 'Keccak|LeanVm' | tee "$RUNNER_TEMP/managed.log"
+          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20|LeanVm' \
+            | tee "$RUNNER_TEMP/scalar.log"
+          for group in Keccak LeanVm; do
+            grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/managed.log"
+            grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/scalar.log"
+          done
+          grep -Eq '^LeanSphincsN20: [1-9]' "$RUNNER_TEMP/scalar.log"
+
+      # Packed with the repository's own settings, which must compile the same code.
+      - name: Check the release packages against those assemblies
+        working-directory: verification
+        run: |
+          for project in Nethermind.PQ Nethermind.PQ.Ethereum; do
+            dotnet pack "../src/$project/$project.csproj" -c Release -warnaserror -p:ContinuousIntegrationBuild=true \
+              --artifacts-path "$RUNNER_TEMP/pack" -o artifacts/packages
+          done
+          dotnet run --file check-packages.cs

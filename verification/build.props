@@ -1,0 +1,21 @@
+<Project>
+  <!--
+    Replaces the repository's Directory.Build.props when build.sh builds the assemblies that the proofs read. gates.json
+    and the Keccak256 contract pin their SHA-256, so nothing that varies may reach them: not the version of the
+    repository, a build time, a commit or a path.
+  -->
+  <PropertyGroup>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+    <ImportDirectoryPackagesProps>false</ImportDirectoryPackagesProps>
+    <Version>0.1.0-dev</Version>
+    <RepositoryUrl>https://github.com/NethermindEth/nethermind-pq</RepositoryUrl>
+    <LangVersion>latest</LangVersion>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <DebugType>none</DebugType>
+    <!-- The style rules around the projects are not the proofs' concern. -->
+    <RunAnalyzers>false</RunAnalyzers>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts/build</ArtifactsPath>
+  </PropertyGroup>
+</Project>

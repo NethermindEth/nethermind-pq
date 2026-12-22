@@ -10,7 +10,7 @@ const string ethereum = core + ".Ethereum";
 const string verifier = ethereum + ".LeanSphincs.LeanSphincsN20";
 
 var packages = Directory.GetFiles("artifacts/packages", "*.nupkg");
-var reference = LoadBuild("gate", name => File.ReadAllBytes($"../src/{name}/bin/Release/net11.0/{name}.dll"));
+var reference = LoadBuild("gate", name => File.ReadAllBytes($"artifacts/build/bin/{name}/release_net11.0/{name}.dll"));
 foreach (var framework in new[] { "net10.0", "net11.0" })
 {
     var packed = LoadBuild(framework, name =>
