@@ -79,7 +79,7 @@ jobs:
           -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
 
       # The gates assume Keccak256's contract instead of proving it, so its known answers run on the assembly they pin.
-      - name: Test Keccak and leanSPHINCS
+      - name: Test signature fixtures, Keccak and leanVM
         run: |
           dotnet build tests/Nethermind.PQ.Tests -c Release -f net11.0 -p:ContinuousIntegrationBuild=true \
             -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
@@ -89,12 +89,14 @@ jobs:
           for group in Lms Xmss SlhDsa MlDsa44 LeanXmss ProofFrame; do
             grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/fixtures.log"
           done
-          dotnet "$tests" --filter Keccak | tee "$RUNNER_TEMP/keccak.log"
-          grep -Eq '^Keccak: [1-9]' "$RUNNER_TEMP/keccak.log"
-          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20' \
+          dotnet "$tests" --filter 'Keccak|LeanVm' | tee "$RUNNER_TEMP/managed.log"
+          grep -Eq '^Keccak: [1-9]' "$RUNNER_TEMP/managed.log"
+          grep -Eq '^LeanVm: [1-9]' "$RUNNER_TEMP/managed.log"
+          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20|LeanVm' \
             | tee "$RUNNER_TEMP/scalar.log"
           grep -Eq '^Keccak: [1-9]' "$RUNNER_TEMP/scalar.log"
           grep -Eq '^LeanSphincsN20: [1-9]' "$RUNNER_TEMP/scalar.log"
+          grep -Eq '^LeanVm: [1-9]' "$RUNNER_TEMP/scalar.log"
           for assembly in Nethermind.PQ Nethermind.PQ.Ethereum; do
             cmp "src/Nethermind.PQ.Ethereum/bin/Release/net11.0/$assembly.dll" \
               "tests/Nethermind.PQ.Tests/bin/Release/net11.0/$assembly.dll"
@@ -233,12 +235,12 @@ jobs:
           check_paths() {
             local log="$1" width="$2"
             grep -Eq "Keccak states per instruction: $width$" "$log"
-            for group in Keccak KeccakSingle LeanSphincsN20; do
+            for group in Keccak KeccakSingle LeanSphincsN20 LeanVm; do
               grep -Eq "^$group: [1-9]" "$log"
             done
           }
 
-          dotnet "$tests" --quick | tee "$RUNNER_TEMP/quick.log"
+          dotnet "$tests" --quick --require-native | tee "$RUNNER_TEMP/quick.log"
           for group in Sha2 Primitives Lms Xmss SlhDsa MlDsa44 LeanXmss LeanSig ProofFrame Readme; do
             grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/quick.log"
           done
@@ -250,10 +252,10 @@ jobs:
             if grep -q 'Keccak states per instruction: 4$' "$RUNNER_TEMP/quick.log"; then
               echo "::warning title=AVX-512 coverage::$TFM ran the x64 suite on AVX2. AVX-512 was unavailable on this runner."
             fi
-            DOTNET_EnableAVX512=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20' \
+            DOTNET_EnableAVX512=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20|LeanVm' \
               | tee "$RUNNER_TEMP/avx2.log"
             check_paths "$RUNNER_TEMP/avx2.log" 4
           fi
-          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20' \
+          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20|LeanVm' \
             | tee "$RUNNER_TEMP/scalar.log"
           check_paths "$RUNNER_TEMP/scalar.log" 1
