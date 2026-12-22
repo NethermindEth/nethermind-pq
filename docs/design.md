@@ -83,9 +83,11 @@ with one lane per 128-bit register reuse the eight-state round and are checked b
   processor runs two per cycle. On Arm64 with SHA3 on .NET 11 each lane is one 128-bit register (see above). On x86
   without AVX-512 the state is permuted in general registers, each round reading its lanes from memory and writing
   its rows to a second buffer (0.157 µs here; the form with all 25 lanes in local variables, which the JIT cannot
-  keep in 15 registers, is 0.20 µs). On Arm64 (which has the registers for it) without SHA3, on .NET 10 or with
-  hardware intrinsics off, `Permute` and `Absorb17` take the form with all lanes in locals (0.207 µs on an Apple
-  M-series core, against 0.225 µs with the lanes in memory); `PermuteFirst4` keeps the scalar code of `KeccakF1600`
+  keep in 15 registers, is 0.20 µs). On Arm64 with ArmBase enabled, on .NET 10 or without SHA3,
+  `Permute` and `Absorb17` keep all lanes in locals (0.207 µs on an Apple M-series core, against 0.225 µs with the
+  lanes in memory). With all intrinsics disabled, Arm64 also uses the slower memory kernel. The scalar proof uses
+  `ArmBase.Arm64.IsSupported` because the pinned LeanCIL cannot model `RuntimeInformation.ProcessArchitecture`.
+  `PermuteFirst4` keeps the scalar code of `KeccakF1600`
   (0.230 µs), as no form of the locals design stops after lanes 0 to 3. With AVX-512, `Absorb17` keeps the state in
   registers across the blocks of a sponge; with Arm64 SHA3 that is no faster than one `Permute` per block, which is
   what it does there.
@@ -336,6 +338,7 @@ does not share its code:
 | Keccak | the system library through .NET (SHA3-256, SHAKE128, SHAKE256) and BouncyCastle (Keccak-256), for every length up to 700 bytes; every path the machine can run (scalar, AVX2, AVX-512, Arm64 Neon with and without SHA3) against the plain one |
 | SHA-2 | the system library through .NET, for every length; every width against the scalar code |
 | leanSPHINCS (n = 20) | the known answers of the Lean specification of ethereum/lean-sphincs (`formal/Tests/Spec.lean` at d06a1ad): the public key and complete signature of its standard-profile vector, its key-generation and randomizer parts, its high-leaf signature and its rejections (digit sum 376, a root one bit away, wrong lengths); a public key and complete signature of its Python reference (`evm/sphincs.py`) for another seed; both profiles, changed bits in every part of a signature, thread counts |
+| ML-DSA-44 | All 15 cases in [NIST ACVP external pure group 1](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204), 180 [Wycheproof cases](https://github.com/C2SP/wycheproof/blob/20b256949ea8f21a11375619b1825027ca0668bd/testvectors_v1/mldsa_44_verify_test.json), BouncyCastle signatures and malformed encodings including duplicate hint indices |
 | SLH-DSA | NIST's ACVP vectors (key generation, signing with both interfaces and pre-hash, verification); BouncyCastle and OpenSSL 3.5: the same public keys from the same seeds and the same deterministic signatures for all twelve sets, each accepting the others' signatures. The six draft sets of SP 800-230 are checked only against themselves |
 | LMS, HSS | the vectors of RFC 8554 Appendix F; NIST's ACVP vectors for LMS key generation, signing and verification; BouncyCastle: equal keys and signatures from the same seeds, for single trees and for HSS |
 | XMSS | the key generation, signing and verification vectors of the `post-quantum-cryptography/KAT` collection for the three single-tree sets; a plain second implementation written from RFC 8391 and the reference C code. XMSS^MT has no independent vectors and is checked against the second implementation only |
