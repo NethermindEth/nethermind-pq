@@ -1,0 +1,17 @@
+Boolean Verify(System.ReadOnlySpan`1[System.Byte], System.ReadOnlySpan`1[System.Byte], System.ReadOnlySpan`1[System.Byte]) 8cd6900b835928695d781f6d454b76bbc59e0d7efb663dac7d33a2086b696b35
+Boolean WotsPublicKey(System.Span`1[System.Byte], Int32, UInt64, UInt32, System.ReadOnlySpan`1[System.Byte], System.ReadOnlySpan`1[System.Byte], System.Span`1[System.Byte]) a62a4aa8899739f30467b0b68063f17e2c4984a07e662b8fbda684e93671d370
+Int32 Digits(System.ReadOnlySpan`1[System.Byte], System.Span`1[System.Int32]) deec6bb772479e7e2ae23787d03a402c54494d4ec7ebb11bea1252f889070413
+Int32 Height(Int32) 5344f793c37928292cb1c69c9132ca86d431ddde1cfc699edf64afd4369fe7ea
+Int32 LayerOffset(Int32) 1e8b654cc03716230d7cd78e27460b23461eef6b9c6eaab039e1b6c3ad34cefa
+System.ReadOnlySpan`1[System.Byte] get_Context() c8fcb3f7f01cd594a31c7efd1841722f8a328926a45f7be575b4da95ca18b960
+System.ReadOnlySpan`1[System.Byte] get_Tag() 2a370fac028ef8a84a0eef5a89db628778d4456b9074fe3f79564e6eca54f532
+UInt32 PositionLeaf(UInt32, Int32) 8bc2db825392f16cd220ef3c82d8609ad4e3493a607a8084d99e6d76c53fd6df
+UInt32 SplitDigest(System.ReadOnlySpan`1[System.Byte], System.Span`1[System.Int32]) aedd30af39e5aeb80ef32c5427b37522ea49831b511b78d323b78a409511e193
+UInt64 PositionTree(UInt32, Int32) 0398e6b59f90c724c09ddb693984f9f91eec00950816dcd0d0abe1fbe0be0c54
+Void Climb(System.Span`1[System.Byte], Int32, UInt64, Int32, UInt32, UInt32, System.ReadOnlySpan`1[System.Byte], Int32, System.Span`1[System.Byte]) 24b0e7bfa0740dad8076da798fa759181303effb0ab1f653ffb37a29ee9de8a7
+Void ForsPublicKey(System.Span`1[System.Byte], UInt64, UInt32, System.ReadOnlySpan`1[System.Int32], System.ReadOnlySpan`1[System.Byte], System.Span`1[System.Byte]) 657342ebc26612da9fbf48a39b94137ddaa7298cf668e0be3d02f337ab870e12
+Void Position(UInt32, Int32, UInt64 ByRef, UInt32 ByRef) 09b9e658a0905e777d6655783d9caf0543e3cfce9dbcc39aa5b09d3b16b674a7
+Void Th(System.ReadOnlySpan`1[System.Byte], Int32, System.Span`1[System.Byte]) 4a07eb4488034b5a94f744545142c80200308a8b5aaab0bb64ca67a5c1919a28
+Void WriteAddress(System.Span`1[System.Byte], Int32, UInt64, Int32, UInt32, UInt32, UInt32) 90615700d8dccde7b31aab2cff3554a6df209e2cf26d644447afcd7db4d4c544
+Void WriteBigEndian(System.Span`1[System.Byte], UInt64, Int32) 9c9ebf109ad5ae048eca0ba7622288ae8b70972c8ee31c335e50af0cb54aef63
+Void WriteDigestInput(System.Span`1[System.Byte], System.ReadOnlySpan`1[System.Byte], System.ReadOnlySpan`1[System.Byte], System.ReadOnlySpan`1[System.Byte], System.ReadOnlySpan`1[System.Byte]) c735be8132ac0ebe708c18d6883e6e03e0bc39962a112d743caf14215883e779

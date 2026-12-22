@@ -1,0 +1,7 @@
+<Project>
+  <!-- The check scripts here take no build settings from the repository around them. -->
+  <PropertyGroup>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+    <ImportDirectoryPackagesProps>false</ImportDirectoryPackagesProps>
+  </PropertyGroup>
+</Project>

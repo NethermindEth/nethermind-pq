@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "assembly": "../../src/Nethermind.PQ.Ethereum/bin/Release/net11.0/Nethermind.PQ.dll",
+  "assembly": "../artifacts/build/bin/Nethermind.PQ.Ethereum/release_net11.0/Nethermind.PQ.dll",
   "proofRoot": ".",
   "interface": [
     {

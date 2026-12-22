@@ -1,9 +1,6 @@
 <Project>
   <PropertyGroup>
     <LangVersion>latest</LangVersion>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <NethermindPQTestTargetFramework Condition="'$(NethermindPQTestTargetFramework)' == ''">net11.0</NethermindPQTestTargetFramework>
   </PropertyGroup>
 </Project>
