@@ -23,7 +23,9 @@ Console.WriteLine($"Keccak states per instruction: {KeccakF1600.VectorWidth}; lo
     ("MlDsa44", MlDsa44Benchmarks.Run),
     ("LeanXmss", LeanXmssBenchmarks.Run),
     ("LeanSphincs", LeanSphincsBenchmarks.Run),
+    ("LeanSphincsN20", LeanSphincsN20Benchmarks.Run),
     ("LeanSig", LeanSigBenchmarks.Run),
+    ("LeanVm", LeanVmBenchmarks.Run),
 ];
 foreach ((string name, Action run) in groups)
     if (BenchmarkOptions.Group(name)) run();
