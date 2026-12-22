@@ -946,7 +946,7 @@ def main():
         "    [MethodImpl(MethodImplOptions.AggressiveInlining)]",
         "    internal static void PermuteFallback(ref ulong state)",
         "    {",
-        "        if (RuntimeInformation.ProcessArchitecture == Architecture.Arm64) PermuteScalarTwoRound(ref state);",
+        "        if (ArmBase.Arm64.IsSupported) PermuteScalarTwoRound(ref state);",
         "        else PermuteScalarMemory(ref state);",
         "    }",
         "",

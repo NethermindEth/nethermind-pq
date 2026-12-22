@@ -1,0 +1,259 @@
+name: Verification
+
+on:
+  pull_request:
+    # The proof sources and their vendoring script, the C# the gates extract and the build inputs of its assembly.
+    paths: &inputs
+      - .github/workflows/verification.yml
+      - .gitattributes
+      - global.json
+      - Directory.Build.props
+      - scripts/check-committed.sh
+      - scripts/vendor-lean-sphincs-spec.py
+      - src/Directory.Build.props
+      - src/Nethermind.PQ/**
+      - src/Nethermind.PQ.Ethereum/**
+      - tests/Nethermind.PQ.Tests/**
+      - verification/**
+  push:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+  ELAN_VERSION: v4.2.4
+  ELAN_SHA256: 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
+  LEAN_SPHINCS_COMMIT: b8baf1bfaf5037632236cad4cb3479dfc36985fb
+  # The SDK that builds the Nethermind.PQ.dll whose SHA-256 gates.json and the Keccak256 contract pin; another SDK
+  # can compile a different assembly.
+  PROOF_SDK: 11.0.100
+
+jobs:
+  gates:
+    name: Specification and gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Check the vendored specification
+        run: |
+          git init --quiet "$RUNNER_TEMP/lean-sphincs"
+          git -C "$RUNNER_TEMP/lean-sphincs" fetch --quiet --depth 1 https://github.com/ethereum/lean-sphincs.git \
+            "$LEAN_SPHINCS_COMMIT"
+          git -C "$RUNNER_TEMP/lean-sphincs" checkout --quiet FETCH_HEAD
+          python3 scripts/vendor-lean-sphincs-spec.py "$RUNNER_TEMP/lean-sphincs"
+          scripts/check-committed.sh verification/Specs verification/SpecTests
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.PROOF_SDK }}
+
+      # Without this, global.json's roll-forward would let a preinstalled SDK build the assembly.
+      - &pin-sdk
+        name: Pin the SDK
+        run: |
+          jq --arg sdk "$PROOF_SDK" '.sdk.version = $sdk | .sdk.rollForward = "disable"' global.json > "$RUNNER_TEMP/global.json"
+          mv "$RUNNER_TEMP/global.json" global.json
+          dotnet --version
+
+      # Reproducible, so that Nethermind.PQ.dll has the SHA-256 that gates.json and the Keccak256 contract pin.
+      - name: Build Nethermind.PQ.Ethereum
+        run: >-
+          dotnet build src/Nethermind.PQ.Ethereum/Nethermind.PQ.Ethereum.csproj -c Release -f net11.0
+          -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
+
+      # The gates assume Keccak256's contract instead of proving it, so its known answers run on the assembly they pin.
+      - name: Test Keccak and leanSPHINCS
+        run: |
+          dotnet build tests/Nethermind.PQ.Tests -c Release -f net11.0 -p:ContinuousIntegrationBuild=true \
+            -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
+          tests=tests/Nethermind.PQ.Tests/bin/Release/net11.0/Nethermind.PQ.Tests.dll
+          # Reproducible builds remap source paths. Exercise the fixtures copied beside the test DLL.
+          dotnet "$tests" --quick --filter 'Lms|Xmss|SlhDsa|MlDsa44' | tee "$RUNNER_TEMP/fixtures.log"
+          for group in Lms Xmss SlhDsa MlDsa44; do
+            grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/fixtures.log"
+          done
+          dotnet "$tests" --filter Keccak | tee "$RUNNER_TEMP/keccak.log"
+          grep -Eq '^Keccak: [1-9]' "$RUNNER_TEMP/keccak.log"
+          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20' \
+            | tee "$RUNNER_TEMP/scalar.log"
+          grep -Eq '^Keccak: [1-9]' "$RUNNER_TEMP/scalar.log"
+          grep -Eq '^LeanSphincsN20: [1-9]' "$RUNNER_TEMP/scalar.log"
+          for assembly in Nethermind.PQ Nethermind.PQ.Ethereum; do
+            cmp "src/Nethermind.PQ.Ethereum/bin/Release/net11.0/$assembly.dll" \
+              "tests/Nethermind.PQ.Tests/bin/Release/net11.0/$assembly.dll"
+          done
+
+      - name: Check the release packages against the gate assemblies
+        run: |
+          for project in Nethermind.PQ Nethermind.PQ.Ethereum; do
+            dotnet pack "src/$project/$project.csproj" -c Release -warnaserror -p:ContinuousIntegrationBuild=true \
+              --artifacts-path "$RUNNER_TEMP/pack" -o verification/artifacts/packages
+          done
+          cd verification
+          dotnet run --file check-packages.cs | tee artifacts/packages.log
+
+      - name: Cache Lean toolchain
+        uses: actions/cache@v5
+        with:
+          path: ~/.elan
+          key: verification-elan-${{ runner.os }}-${{ env.ELAN_VERSION }}-${{ hashFiles('verification/lean-toolchain') }}
+
+      - name: Install elan
+        run: |
+          if [[ ! -x "$HOME/.elan/bin/elan" ]]; then
+            archive="$RUNNER_TEMP/elan.tar.gz"
+            curl --fail --location --retry 3 --retry-all-errors --output "$archive" \
+              "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+            echo "$ELAN_SHA256  $archive" | sha256sum --check
+            tar -xzf "$archive" -C "$RUNNER_TEMP"
+            "$RUNNER_TEMP/elan-init" -y --default-toolchain none --no-modify-path
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install "$(< verification/lean-toolchain)"
+
+      # Built outside the repository so that no NuGet source of the repository can supply the tool.
+      - name: Install leancil
+        working-directory: ${{ runner.temp }}
+        env:
+          MANIFEST: ${{ github.workspace }}/verification/lake-manifest.json
+        run: |
+          revision=$(jq -r '.packages[] | select(.name == "leancil") | .rev' "$MANIFEST")
+          git init --quiet leancil-source
+          git -C leancil-source fetch --quiet --depth 1 https://github.com/NethermindEth/LeanCIL.git "$revision"
+          git -C leancil-source checkout --quiet FETCH_HEAD
+          dotnet pack leancil-source/Extractor -c Release -o leancil-package
+          package=$(basename leancil-package/Nethermind.LeanCIL.*.nupkg .nupkg)
+          dotnet tool install Nethermind.LeanCIL --tool-path leancil-tool --add-source leancil-package \
+            --version "${package#Nethermind.LeanCIL.}"
+          echo "$RUNNER_TEMP/leancil-tool" >> "$GITHUB_PATH"
+
+      # The vendored specification, its known answers and the refinement theorems.
+      - name: Build the Lean library
+        working-directory: verification
+        run: lake build
+
+      # Overwrites the committed sidecar, so the gates check the export and the last step catches a stale commit.
+      - name: Export the Keccak256 contract
+        working-directory: verification/interface
+        run: |
+          lake build
+          leancil export-contracts exports.json --output ../contracts/Nethermind.PQ.leancil.contracts
+
+      # The Verify gate re-proves its callees in one Lean process, which runs the hosted runner out of memory without swap.
+      - name: Add swap
+        run: |
+          sudo fallocate -l 16G /mnt/gates.swap
+          sudo chmod 600 /mnt/gates.swap
+          sudo mkswap /mnt/gates.swap
+          sudo swapon /mnt/gates.swap
+          free -g
+          df -h /mnt
+
+      - name: Check gates
+        working-directory: verification
+        run: |
+          mkdir -p artifacts
+          leancil gates gates.json --results artifacts/results.json 2>&1 | tee artifacts/gates.log
+          dotnet run --file check-gates.cs
+
+      - name: Check the committed contract
+        run: scripts/check-committed.sh verification/contracts
+
+      - name: Upload verification records
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-records-${{ github.run_attempt }}
+          path: |
+            verification/artifacts/results.json
+            verification/artifacts/gate-statements.txt
+            verification/artifacts/gates.log
+            verification/artifacts/packages.log
+            verification/artifacts/gates/*/*/production/verified.json
+          retention-days: 14
+
+      - name: Upload gate artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-gates-${{ github.run_attempt }}
+          path: |
+            verification/artifacts
+            verification/Generated
+            verification/contracts
+          if-no-files-found: ignore
+          retention-days: 14
+
+  tests:
+    name: Quick suite (${{ matrix.framework }}, ${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        framework: [net10.0, net11.0]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            ${{ env.PROOF_SDK }}
+
+      - *pin-sdk
+
+      - name: Test every group and check the Keccak dispatch paths
+        env:
+          TFM: ${{ matrix.framework }}
+        run: |
+          dotnet build tests/Nethermind.PQ.Tests -c Release -warnaserror -p:NethermindPQTestTargetFramework="$TFM" \
+            -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none
+          tests="tests/Nethermind.PQ.Tests/bin/Release/$TFM/Nethermind.PQ.Tests.dll"
+          check_paths() {
+            local log="$1" width="$2"
+            grep -Eq "Keccak states per instruction: $width$" "$log"
+            for group in Keccak KeccakSingle LeanSphincsN20; do
+              grep -Eq "^$group: [1-9]" "$log"
+            done
+          }
+
+          dotnet "$tests" --quick | tee "$RUNNER_TEMP/quick.log"
+          for group in Sha2 Primitives Lms Xmss SlhDsa MlDsa44 LeanXmss LeanXmssEthLib LeanSphincs LeanSphincsCross LeanSphincsEthLib LeanSphincsBindings LeanSig Readme; do
+            grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/quick.log"
+          done
+
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+            check_paths "$RUNNER_TEMP/quick.log" 2
+          else
+            check_paths "$RUNNER_TEMP/quick.log" '[48]'
+            if grep -q 'Keccak states per instruction: 4$' "$RUNNER_TEMP/quick.log"; then
+              echo "::warning title=AVX-512 coverage::$TFM ran the x64 suite on AVX2. AVX-512 was unavailable on this runner."
+            fi
+            DOTNET_EnableAVX512=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20' \
+              | tee "$RUNNER_TEMP/avx2.log"
+            check_paths "$RUNNER_TEMP/avx2.log" 4
+          fi
+          DOTNET_EnableHWIntrinsic=0 dotnet "$tests" --quick --filter 'Keccak|LeanSphincsN20' \
+            | tee "$RUNNER_TEMP/scalar.log"
+          check_paths "$RUNNER_TEMP/scalar.log" 1
