@@ -1,6 +1,6 @@
 # Performance
 
-All numbers were measured on 6 December 2026 on one machine, with the benchmark program of this repository and with the timing programs of the reference implementations:
+Unless a section gives a different date, the measurements were taken on 6 December 2026 on one machine using this repository’s benchmark program and the reference implementations’ timing programs.
 
 ```powershell
 dotnet run --project benchmarks/Nethermind.PQ.Benchmarks -c Release
@@ -75,6 +75,21 @@ The same kernels on other instruction sets, on this machine:
 | SHA-512 compression, eight states | 0.144 | 0.475 | 1.10 |
 
 With AVX2 only, eight Keccak states are two calls for four states. XKCP's code for four states in AVX2 registers, compiled for a processor without AVX-512, takes 0.254 µs for four states in its fastest form (6 rounds written out) and 0.318 µs in its default form (12 rounds). That is 0.508 µs and 0.636 µs for eight states; this library takes 0.512 µs, which is the same within the scatter of the measurements as the fastest form.
+
+## ML-DSA-44 (FIPS 204)
+
+The `MlDsa44` benchmark verifies a 32-byte message with empty context and includes public key
+decoding in both implementations. These measurements used the project's default tiered compilation
+and dynamic PGO on 21 December 2026, Windows x64, Ryzen 9 9950X3D, AVX-512, one thread.
+Each column shows the best time in microseconds per verification across three runs of 21 warm rounds.
+
+| Runtime | Nethermind.PQ | BouncyCastle 2.7.0 |
+|---|---:|---:|
+| .NET 10.0.16 | 26.511 | 52.629 |
+| .NET 11.0.1 | 26.625 | 52.399 |
+
+Append `-- --group MlDsa44` to the benchmark command above. For .NET 10, add
+`-p:NethermindPQTestTargetFramework=net10.0` before `--`.
 
 ## SLH-DSA (FIPS 205)
 
