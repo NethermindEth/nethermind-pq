@@ -29,6 +29,7 @@ Console.WriteLine($"{RuntimeInformation.FrameworkDescription}; {RuntimeInformati
     ("LeanSphincsN20", LeanSphincsN20Tests.Run),
     ("LeanSig", LeanSigTests.Run),
     ("ProofFrame", ProofFrameTests.Run),
+    ("LeanVm", LeanVmTests.Run),
     ("Readme", ReadmeTests.Run),
 ];
 

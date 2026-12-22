@@ -1,5 +1,7 @@
 * text=auto
+verification/interface/**/*.lean text eol=lf
 *.sh text eol=lf
+*.br binary
 # Test vectors of other projects stay byte for byte as published: the tests compare their SHA-256.
 tests/Nethermind.PQ.Tests/Data/MlDsa44.txt text eol=lf
 tests/Nethermind.PQ.Tests/Data/Wycheproof/** text eol=lf
