@@ -10,7 +10,6 @@ They select `LeanSphincsN20Core.Verify` when the Keccak vector width is one. Cal
 to select that core explicitly. This choice leaves hardware acceleration inside Keccak enabled where available.
 CI checks the scalar forwarder's IL and compares vector results with the reference, including a separate check
 of each lane's digit sums before root comparison. The proof excludes the public dispatch, SIMD, signing and key generation.
-The separate `LeanSphincs.Verify` and `LeanSphincs.VerifyBatch` paths are also outside its scope.
 
 The proof for `LeanSphincsN20Core.Verify` uses `verify_eq` to state its result directly in terms of
 `leanSphincs.Spec.verify`. It preserves the preconditions on the input spans, stack and static data and the

@@ -15,8 +15,8 @@ their hashes arrive in full batches.
 | | `Nethermind.PQ.Xmss`, `Nethermind.PQ.Lms` | XMSS and XMSS^MT of RFC 8391, LMS and HSS of RFC 8554 |
 | | `Nethermind.PQ.Primitives` | The one-time and few-time schemes under all of the others, as schemes of their own: Lamport, WOTS, WOTS+, target-sum WOTS, HORS, FORS, and a Merkle tree over them |
 | `Nethermind.PQ.Ethereum` | `Nethermind.PQ.Ethereum.LeanXmss` | leanXMSS: the stateful signature of Ethereum's post-quantum consensus proposals, on Keccak-256 |
-| | `Nethermind.PQ.Ethereum` | `ProofFrameVerifier` checks resolved claims for the SLH-DSA and ML-DSA-44 drafts |
-| | `Nethermind.PQ.Ethereum.LeanSphincs` | leanSPHINCS: the stateless signature proposed for Ethereum, on Keccak-256: the leanVM draft (`LeanSphincs`) and the parameter set of ethereum/lean-sphincs (`LeanSphincsN20`) |
+| | `Nethermind.PQ.Ethereum` | `ProofFrameVerifier` checks resolved claims for EIP-8141 leanSPHINCS and the SLH-DSA and ML-DSA-44 drafts |
+| | `Nethermind.PQ.Ethereum.LeanSphincs` | `LeanSphincsN20`, the stateless signature proposed for Ethereum, on Keccak-256 and SHAKE256 |
 | | `Nethermind.PQ.Ethereum.LeanSig` | leanSig: generalised XMSS on Poseidon1 over the KoalaBear field, as in the lean consensus specification |
 | | `Nethermind.PQ.Ethereum.LeanVm` | The verifier of leanVM aggregate proofs of leanXMSS and leanSPHINCS signatures, ported from leanVM's Rust verifier; EIP-8288's are of leanSPHINCS signatures alone |
 
@@ -28,6 +28,10 @@ One console project runs the tests and one runs the benchmarks (`dotnet run`, no
 second implementation of each scheme that has no published vectors; see [Checking](#checking).
 
 ## Proof frames
+
+`VerifyLeanSphincs` expects the entire resolved EIP-8141 protocol verifier input. It checks the two length bytes
+and the 6,854-byte total before passing the key, message and signature to `LeanSphincsN20.Verify`.
+The mixed transaction fixture uses the 40-byte `wideSigHash` in place of its all-zero message.
 
 The [SLH-DSA](https://github.com/ethereum/EIPs/pull/12945) and [ML-DSA-44](https://github.com/ethereum/EIPs/pull/12902)
 drafts use a 32-byte Keccak-256 commitment to the public key and a 32-byte message. `ProofFrameVerifier` takes these
@@ -158,6 +162,10 @@ a little-endian index and binds a different context. Its signatures are incompat
 
 ## leanSPHINCS
 
+The [Lean specification](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f/formal/Scheme/Spec.lean)
+uses 20-byte hash values. The public key is the 20-byte public parameter P followed by the Merkle root.
+The signer and verifier frame the 40-byte message with `0x00 0x12` and the context `leanSPHINCS:160-v1`.
+
 `LeanSphincsN20.Verify` and `VerifyBatch` select the scalar reference when the Keccak vector width is one.
 Use `LeanSphincsN20.VerifyScalar` to call it explicitly on any machine.
 With vectors, a single verification hashes eight FORS trees at a time and groups WOTS chains by step.
@@ -165,25 +173,22 @@ A full batch group uses one signature per lane for the trees and packs active ch
 The batch takes concatenated keys and signatures and either one shared message or one message per result.
 Each of the 37 Solidity cases runs through the reference, the public verifier and each batch lane.
 
-### Earlier leanVM draft (n = 16)
-
-The stateless scheme of the draft *leanSPHINCS*: a hypertree of three layers (heights 8, 8 and 10) over a FORS+C
-few-time signature with 24 trees of height 10, WOTS+C with 64 chains of four positions, 16-byte values, Keccak-256;
-a 32-byte public key and a 7,740-byte signature.
-
-- Hashing goes through eight Keccak states with the lanes written directly, except the chains of dependent hashes,
-  which run on one state (below); a hash value is two lanes. The code is generic over a small permuter type, so the
-  tests can count permutations or force an instruction set without any cost to the public interface. The counts
-  are exact: 271,361 permutations for a key, 515 for a verification.
-- Key generation builds the top tree (2^10 leaves of 64 chains) and keeps it in the key object; signing builds two
-  trees of 2^8 leaves and the 24 FORS trees, and runs the counter searches eight candidates per permutation. Trees
-  and searches are independent of one another and spread over threads.
-- Verification is 515 hashes. Alone, a signature makes 54 one-state calls and typically 61 eight-state calls of
-  about 7.6 busy states each (sometimes 62: the longest-first chain scheduler can need a ninth round in a layer).
-  The one-state calls are the sponges of T_k and T_v and Tree.fold: chains of dependent hashes that nothing in the
-  same signature can run beside, so they hash one state of 25 consecutive lanes with the one-state permutation.
-  `VerifyBatch` gives each of eight signatures one state and runs them in lockstep, which needs no scheduler: the
-  chain lengths of a valid layer always sum to the same number. 515 calls for eight signatures, 11.6 µs each.
+- **Key generation.** The 32-byte seed and profile determine P and the secret used to derive the
+  randomizer. The standard profile keeps the first 1,024 leaves of the top tree and derives ten surrogate
+  siblings with SHAKE256. The automated profile keeps all 2^20 leaves. Changing the profile changes the key.
+- **Signing.** The signer searches for a randomizer that selects a kept leaf. It builds 17 FORS trees
+  of height 10 and signs their combined root with WOTS+C. The three hypertree layers have heights 5, 5
+  and 20, from the bottom up. At each layer the signer searches for the first four-byte big-endian
+  counter that gives 40 base-16 digits summing to 375. Each search allows up to 2^32 attempts.
+- **Verification.** A 6,772-byte signature contains the 20-byte randomizer, a 3,740-byte FORS signature,
+  and three sets of a counter, 40 chain values and an authentication path. The verifier checks each
+  digit sum, completes the chains and compares the recovered root with the public key's root.
+  A valid signature takes 900 Keccak-256 calls. The message digest takes one, FORS takes 188 and the
+  three WOTS+C layers with their paths take 711. Compressing the FORS roots and WOTS+C chain ends
+  needs 20 extra permutations, for 920 Keccak-f[1600] permutations in total.
+- **Signing limits.** Count all requests per key, including repeats and failures. The standard profile
+  allows 130,687 requests and the automated profile allows 33,981,680. The caller tracks usage across
+  signers and restarts. `LeanSphincsN20.SignatureLimit` reports the limit for a profile.
 
 ## ML-DSA-44
 
@@ -342,7 +347,6 @@ does not share its code:
 |---|---|
 | Keccak | the system library through .NET (SHA3-256, SHAKE128, SHAKE256) and BouncyCastle (Keccak-256), for every length up to 700 bytes; every path the machine can run (scalar, AVX2, AVX-512, Arm64 Neon with and without SHA3) against the plain one |
 | SHA-2 | the system library through .NET, for every length; every width against the scalar code |
-| leanSPHINCS | the test vectors of EthLib, the specification of the scheme in Lean: all 35 key generation, signing and verification cases match the expected outcomes. The 22 verification cases with exact-size inputs also run in forward and reverse batches; the 33 signatures under 17 keys in the test vectors of `NethermindEth/lean-bindings`, the backend of the Nethermind client; the Rust reference implementation (leanVM, `crates/lean_sphincs` at commit 324c10bd): equal public keys and complete signatures for three keys that the reference made; two plain implementations, one hash at a time: one written with the library, and one written from the specification text alone by someone who did not see the library's code. Equal public keys and complete signatures for three fixed vectors and for fresh keys; the same answers to changed signatures; exact permutation counts; batch verification against single verification |
 | leanSPHINCS (n = 20) | the known answers of the Lean specification of ethereum/lean-sphincs (`formal/Tests/Spec.lean` at d06a1ad): the public key and complete signature of its standard-profile vector, its key-generation and randomizer parts, its high-leaf signature and its rejections (digit sum 376, a root one bit away, wrong lengths); a public key and complete signature of its Python reference (`evm/sphincs.py`) for another seed; both profiles, changed bits in every part of a signature, thread counts |
 | ML-DSA-44 | All 15 cases in [NIST ACVP external pure group 1](https://github.com/usnistgov/ACVP-Server/tree/c719d09ba78c58c8a2083f0967c23fafb2e088bc/gen-val/json-files/ML-DSA-sigVer-FIPS204), 180 [Wycheproof cases](https://github.com/C2SP/wycheproof/blob/20b256949ea8f21a11375619b1825027ca0668bd/testvectors_v1/mldsa_44_verify_test.json), BouncyCastle signatures and malformed encodings including duplicate hint indices |
 | SLH-DSA | NIST's ACVP vectors (key generation, signing with both interfaces and pre-hash, verification); BouncyCastle and OpenSSL 3.5: the same public keys from the same seeds and the same deterministic signatures for all twelve sets, each accepting the others' signatures. The six draft sets of SP 800-230 are checked only against themselves |
@@ -360,9 +364,5 @@ The test vectors pin the signature format as well as the key length.
 
 | Parameter set | Key / message (bytes) | Signature (bytes) | Coverage |
 |---|---:|---:|---|
-| leanSPHINCS, November n=16 | 32 / 32 | 7,740 | EthLib key generation, signing and verification, the proof-frame signing vector, and the draft-alignment bindings fixtures. The pre-FIPS-205 fixture has the same sizes and must fail verification. [EthLib proof-frame vector](https://github.com/ethereum/EthLib/blob/e0a2b97cfabaedc05701a905b1c4a8ce15247d4c/tests/cryptography/leansphincs/sign/format.md) · [leanVM encoding checks](https://github.com/leanEthereum/leanVM/blob/c2212e53beb1cfdc6c42cf9e6e67ff2a7132ec49/bindings/rust/tests/sphincs_known_answer.rs) |
 | leanXMSS | 40 / 40 | 2,264 | [EIP-8483](https://eips.ethereum.org/EIPS/eip-8483) registration proofs and single-tree reference signatures. |
-| leanSPHINCS, n=18 | 36 / 36 | 5,646 | The November API tests require rejection of 36-byte keys and messages. The standalone specification and leanVM beta.3 publish positive vectors for n=18. [Specification vectors](https://github.com/ethereum/lean-sphincs/blob/e03316dff00781c6e11a9ddaba15d3f6b63a87d5/formal/Tests/Spec.lean) · [Rust known answer](https://github.com/leanEthereum/leanVM/blob/c61a17c4349fc810cb3715cf6d7ae71a871da365/crates/lean_sphincs/tests/lean_sphincs/known_answer.hex) |
-| leanSPHINCS, n=20 | 40 / 40 | 6,772 | `LeanSphincsN20` verifies the Lean and Python examples and the [Solidity counter vector](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f/evm/test/LeanSphincs.t.sol) with counter `fedcc9c1`. |
-
-The lean-bindings pin matters even for 32-byte keys. Its draft-alignment fixtures use 7,740-byte signatures, while the reference on its `main` branch at `8d54d31` uses 6,176. The fixture reader checks the key and signature in the witness and reads the message separately. [Draft-alignment fixtures](https://github.com/NethermindEth/lean-bindings/tree/8dbfc66e4bf0dd7723e531e62bc316c2f416eb53/src/bindings/Nethermind.Crypto.Lean/testing/lean-vectors) · [6,176-byte reference](https://github.com/NethermindEth/lean-bindings/blob/8d54d3165d453f340420cf39d8da174e497c50bc/src/ffi/crates/lean_sphincs/src/sphincs-v2-reference-0.json)
+| leanSPHINCS | 40 / 40 | 6,772 | [Lean known answers](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f/formal/Tests/Spec.lean), the [full-width counter case](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f/evm/test/LeanSphincs.t.sol) and a zero-seed vector from the [Python signer](https://github.com/ethereum/lean-sphincs/blob/d06a1ad1e1173ff2a8fcdcfd7233e633ab85423f/evm/sphincs.py). |

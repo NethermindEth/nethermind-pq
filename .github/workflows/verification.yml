@@ -239,7 +239,7 @@ jobs:
           }
 
           dotnet "$tests" --quick | tee "$RUNNER_TEMP/quick.log"
-          for group in Sha2 Primitives Lms Xmss SlhDsa MlDsa44 LeanXmss LeanSphincs LeanSphincsCross LeanSphincsEthLib LeanSphincsBindings LeanSig ProofFrame Readme; do
+          for group in Sha2 Primitives Lms Xmss SlhDsa MlDsa44 LeanXmss LeanSig ProofFrame Readme; do
             grep -Eq "^$group: [1-9]" "$RUNNER_TEMP/quick.log"
           done
 
