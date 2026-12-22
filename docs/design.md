@@ -15,16 +15,29 @@ their hashes arrive in full batches.
 | | `Nethermind.PQ.Xmss`, `Nethermind.PQ.Lms` | XMSS and XMSS^MT of RFC 8391, LMS and HSS of RFC 8554 |
 | | `Nethermind.PQ.Primitives` | The one-time and few-time schemes under all of the others, as schemes of their own: Lamport, WOTS, WOTS+, target-sum WOTS, HORS, FORS, and a Merkle tree over them |
 | `Nethermind.PQ.Ethereum` | `Nethermind.PQ.Ethereum.LeanXmss` | leanXMSS: the stateful signature of Ethereum's post-quantum consensus proposals, on Keccak-256 |
+| | `Nethermind.PQ.Ethereum` | `ProofFrameVerifier` checks resolved claims for the SLH-DSA and ML-DSA-44 drafts |
 | | `Nethermind.PQ.Ethereum.LeanSphincs` | leanSPHINCS: the stateless signature proposed for Ethereum, on Keccak-256: the leanVM draft (`LeanSphincs`) and the parameter set of ethereum/lean-sphincs (`LeanSphincsN20`) |
 | | `Nethermind.PQ.Ethereum.LeanSig` | leanSig: generalised XMSS on Poseidon1 over the KoalaBear field, as in the lean consensus specification |
 | | `Nethermind.PQ.Ethereum.LeanVm` | The verifier of leanVM aggregate proofs of leanXMSS and leanSPHINCS signatures, ported from leanVM's Rust verifier; EIP-8288's are of leanSPHINCS signatures alone |
 
 `Nethermind.PQ` holds what the standards define and has no dependency. `Nethermind.PQ.Ethereum` holds the schemes
-that exist only in Ethereum's proposals and follow drafts; it references `Nethermind.PQ` and uses only what is public
-there, which is the hash engines. Poseidon1 and the KoalaBear field are used by leanSig alone and live with it.
+and claim checks specific to Ethereum drafts. It uses the public hash engines and signature verifiers of
+`Nethermind.PQ`. Poseidon1 and the KoalaBear field are used by leanSig alone and live with it.
 
 One console project runs the tests and one runs the benchmarks (`dotnet run`, not `dotnet test`). The tests carry a
 second implementation of each scheme that has no published vectors; see [Checking](#checking).
+
+## Proof frames
+
+The [SLH-DSA](https://github.com/ethereum/EIPs/pull/12945) and [ML-DSA-44](https://github.com/ethereum/EIPs/pull/12902)
+drafts use a 32-byte Keccak-256 commitment to the public key and a 32-byte message. `ProofFrameVerifier` takes these
+two resolved fields and the proof separately. The client decodes the [EIP-8141](https://eips.ethereum.org/EIPS/eip-8141)
+frame, resolves the message, selects the verifier and charges gas. The drafts currently propose the same two addresses.
+
+Direct proofs contain the public key and a pure signature with an empty context. The ML-DSA-44 WebAuthn variant also
+carries lengths and at most 1,024 bytes of authenticator data, client data and zero padding. It checks user presence,
+the `webauthn.get` type and the base64url challenge, then verifies the signature over the authenticator data followed by
+SHA-256 of the client data. Origin and relying party policy remain with the application.
 
 ## Hash engines
 
@@ -349,6 +362,7 @@ does not share its code:
 | SLH-DSA | NIST's ACVP vectors (key generation, signing with both interfaces and pre-hash, verification); BouncyCastle and OpenSSL 3.5: the same public keys from the same seeds and the same deterministic signatures for all twelve sets, each accepting the others' signatures. The six draft sets of SP 800-230 are checked only against themselves |
 | LMS, HSS | the vectors of RFC 8554 Appendix F; NIST's ACVP vectors for LMS key generation, signing and verification; BouncyCastle: equal keys and signatures from the same seeds, for single trees and for HSS |
 | XMSS | the key generation, signing and verification vectors of the `post-quantum-cryptography/KAT` collection for the three single-tree sets; a plain second implementation written from RFC 8391 and the reference C code. XMSS^MT has no independent vectors and is checked against the second implementation only |
+| Proof frames | Both SLH-DSA draft vectors, direct and WebAuthn proofs signed with BouncyCastle ML-DSA-44, field lengths, key binding, padding and correctly signed 40-byte messages rejected by these verifiers |
 | leanSig | the Poseidon1 vectors of Plonky3 that the specification quotes, and the permutation against plain 64-bit and big-integer versions; the specification's literal vectors for the hash layer; the keys of the specification's test fixtures and the first production key of `leanEthereum/leansig-test-keys`, rebuilt exactly from their seeds; a plain second implementation written from the specification's Python for keys, signatures and the sliding of the prepared interval. There are no published signature vectors: signatures are checked against the second implementation only |
 | Primitives | a plain implementation of each scheme on BouncyCastle's Keccak, one hash at a time: equal keys and signatures, and the measured number of search trials against the computed probability |
 | leanXMSS | the test vectors of EthLib, the specification of the scheme in Lean, for the form with two layers: the full run checks 50 key generation, signing and verification cases. The 36 verification cases with exact-size inputs also run in forward and reverse batches, including signatures with valid paths whose digest misses the codeword requirement. The quick run skips three valid signing cases. The 8 signature-index fixtures are checked against the manifest; the Rust reference implementation (leanVM, `crates/lean_xmss` at commit 324c10bd, the last one with two layers): equal public keys and complete signatures for three vectors that the reference made (the first index, an index in another bottom tree, the last index); a reference written from the specification text alone by someone who did not see the library's code, on BouncyCastle's Keccak: equal public key and complete signature for a fixed vector, equal one-time signatures (including which randomizer the search finds) on both layers, equal tree nodes, and each verifier accepts the other's signatures and rejects the same changed ones |

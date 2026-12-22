@@ -8,3 +8,4 @@ tests/Nethermind.PQ.Tests/Data/Wycheproof/** text eol=lf
 tests/Nethermind.PQ.Tests/Data/EthLib/** text eol=lf
 tests/Nethermind.PQ.Tests/Data/LeanVm/lean_sphincs_pre_fips205.hex text eol=lf
 *.bin binary
+tests/Nethermind.PQ.Tests/Data/SlhProofs.json text eol=lf
