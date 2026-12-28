@@ -1,5 +1,10 @@
 # nethermind-pq
 
+> [!IMPORTANT]
+> This standalone repository is archived. The libraries were merged into the main Nethermind repository, where development continues in
+> [`Nethermind.PQ`](https://github.com/NethermindEth/nethermind/tree/master/src/Nethermind/Nethermind.PQ) and
+> [`Nethermind.PQ.Ethereum`](https://github.com/NethermindEth/nethermind/tree/master/src/Nethermind/Nethermind.PQ.Ethereum).
+
 Efficient, pure C# signature algorithms for .NET 10 and .NET 11, without native runtime dependencies: the schemes of Ethereum's post-quantum proposals (leanXMSS, leanSPHINCS, leanSig), the standards (ML-DSA-44 verification of FIPS 204, SLH-DSA of FIPS 205, XMSS of RFC 8391, LMS and HSS of RFC 8554) and the one-time and few-time schemes they are built from. It also verifies leanVM aggregate proofs for leanXMSS and leanSPHINCS.
 
 A hash-based signature spends nearly all of its time on very many short hashes that do not depend on one another. The code is built around that: Keccak-f[1600] on eight states at once, SHA-256 on sixteen, SHA-512 on eight and Poseidon1 on sixteen, in AVX-512 registers (AVX2 and plain code as fallbacks; on Arm64, Keccak-f[1600] in Neon registers, with the SHA3 extension on .NET 11), and every scheme written so that its hashes arrive in full batches. On one thread it generates SLH-DSA keys and signs two to four times faster than the SPHINCS+ reference implementation in C with AVX2 and about ten times faster than OpenSSL 3.5, with the same keys and signatures. For the hash-based schemes in the comparison it is faster than the fastest C or Rust implementation that could be built on the test machine; see [benchmarks](#benchmarks).
